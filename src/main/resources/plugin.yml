@@ -12,7 +12,7 @@ commands:
   mi:
     description: MiraItems issuance, administration and diagnostics.
     usage: /mi <player> <reward> OR /mi applyitem <item>
-    aliases: [mitem, miraitem, miraitems]
+    aliases: [mitem, miraitem, miraitems, vitem, vitems]
     permission: miraitems.admin
     permission-message: "You do not have permission to use ValkyriaItems."
 
@@ -20,3 +20,8 @@ permissions:
   miraitems.admin:
     description: Allows ValkyriaItems administration commands.
     default: op
+  valkyriaitems.admin:
+    description: Valkyria compatibility alias for miraitems.admin.
+    default: op
+    children:
+      miraitems.admin: true
