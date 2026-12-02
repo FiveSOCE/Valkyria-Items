@@ -36,7 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.1.0'
-      - name: Verify Paper 26.2 compatibility
+      - name: Verify Paper 26.3 compatibility
         run: gradle clean compileJava -PpaperApiVersion=26.3.build.264-stable -PcompileJavaVersion=25 -PbytecodeJavaVersion=25 --stacktrace
 
   build:
