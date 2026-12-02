@@ -36,8 +36,8 @@ public final class UtilityTokenService implements Listener {
         this.plugin = plugin;
         this.core = core;
         this.items = items;
-        this.tokenKey = new NamespacedKey(plugin, "utility_token");
-        this.tokenTypeKey = new NamespacedKey(plugin, "utility_token_type");
+        this.tokenKey = new NamespacedKey("miraitems", "utility_token");
+        this.tokenTypeKey = new NamespacedKey("miraitems", "utility_token_type");
     }
 
     public ItemStack create(TokenType type, int amount) {
@@ -131,7 +131,7 @@ public final class UtilityTokenService implements Listener {
         player.getInventory().setItemInOffHand(target);
         consumeMainHandToken(player);
 
-        core.audit().record("MiraItems", "REPAIR_TOKEN_USED", player.getUniqueId(), player.getName(),
+        core.audit().record("ValkyriaItems", "REPAIR_TOKEN_USED", player.getUniqueId(), player.getName(),
                 target.getType().name(), "Repair token used",
                 Map.of("previousDamage", Integer.toString(previousDamage),
                         "newDamage", Integer.toString(damageable.getDamage())));
@@ -180,7 +180,7 @@ public final class UtilityTokenService implements Listener {
 
         player.getInventory().setItemInOffHand(target);
         consumeMainHandToken(player);
-        core.audit().record("MiraItems", "RENAME_TOKEN_USED", player.getUniqueId(), player.getName(),
+        core.audit().record("ValkyriaItems", "RENAME_TOKEN_USED", player.getUniqueId(), player.getName(),
                 target.getType().name(), "Rename token used",
                 Map.of("name", safe));
         core.messages().send(player, "&aYour offhand item was renamed.");
