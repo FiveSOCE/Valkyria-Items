@@ -61,8 +61,8 @@ public class MiraItemsPlugin extends JavaPlugin {
 
         PluginCommand command = getCommand("mi");
         if (command == null) {
-            core.modules().setHealth(this, ModuleHealth.UNHEALTHY, "MiraItems /mi command missing from plugin.yml");
-            throw new IllegalStateException("MiraItems command missing from plugin.yml");
+            core.modules().setHealth(this, ModuleHealth.UNHEALTHY, "ValkyriaItems /mi command missing from plugin.yml");
+            throw new IllegalStateException("ValkyriaItems command missing from plugin.yml");
         }
         MiraItemCommand admin = new MiraItemCommand(this, core, items, state, registry, abilities, utilityTokens);
         command.setExecutor(admin);
