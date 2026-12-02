@@ -94,7 +94,7 @@ jobs:
           path = Path("README.md")
           content = path.read_text()
           url = "https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar"
-          row = "| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | \`ValkyriaItems_1.21.11-26.3.jar\` | [Download modern ValkyriaItems JAR](" + url + ") |"
+          row = "| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download modern ValkyriaItems JAR](" + url + ") |"
           content, count = re.subn(r"(?m)^\| \*\*Paper 1\.21\.11–26\.3\*\* \|.*$", lambda _: row, content)
           if count != 1: raise SystemExit("Expected exactly one modern compatibility row")
           content = re.sub(r"(?m)^\*\*Build status:\*\*.*$", "**Build status:** ValkyriaItems passed the configured modern compilation jobs and its correctly named release JAR was downloaded and verified in CI. In-game testing remains outstanding.", content)
