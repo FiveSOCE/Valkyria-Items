@@ -20,7 +20,7 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-public final class MiraItemsPlugin extends JavaPlugin {
+public class MiraItemsPlugin extends JavaPlugin {
     private MiraCore core;
     private ItemStateStore state;
     private CustomItemRegistryService registry;
@@ -34,6 +34,7 @@ public final class MiraItemsPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        ValkyriaDataMigration.migrate(this, "MiraItems");
         saveDefaultConfig();
         core = MiraCoreProvider.require();
         state = new ItemStateStore(this);
@@ -45,7 +46,7 @@ public final class MiraItemsPlugin extends JavaPlugin {
         darkRider = new DarkRiderSetService(this, core, items, state);
         api = new MiraItemsApiImpl(items, state, registry, abilities);
 
-        core.modules().register(this, "MiraItems");
+        core.modules().register(this, "ValkyriaItems");
         core.services().register(MiraItemsApi.class, api);
 
         SpecialItemListener listener = new SpecialItemListener(this, core, items, state, abilities);
@@ -79,7 +80,7 @@ public final class MiraItemsPlugin extends JavaPlugin {
 
         core.modules().setHealth(this, ModuleHealth.HEALTHY,
                 "Custom item/ability registries, event windows, Core cooldowns, Dark Rider set bonuses + MythicArmors integration, verification tools and PAPI displays ready");
-        getLogger().info("MiraItems v" + getPluginMeta().getVersion() + " enabled.");
+        getLogger().info("ValkyriaItems v" + getPluginMeta().getVersion() + " enabled.");
     }
 
     public MiraCore core() { return core; }
