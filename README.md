@@ -1,4 +1,4 @@
-# MiraItems
+# ValkyriaItems
 
 Scarce tracked-special-item and voucher system for the Mira Paper server suite.
 
@@ -8,14 +8,23 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 
 | Server target | Java | Final JAR name | Download |
 | --- | --- | --- | --- |
-| **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Mira-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
-| **Paper 1.21.11–26.2** | Java 21 baseline; Paper 26.2 may require Java 25 | `MiraItems_1.21.11-26.2.jar` | [Download modern JAR](https://github.com/FiveSOCE/Mira-Items/releases/download/compat-modern-1.21.11-26.2/MiraItems_1.21.11-26.2.jar) |
+| **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
+| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Modern releases — CI pending](https://github.com/FiveSOCE/Valkyria-Items/releases) |
 
-**Build status:** Version-specific direct links are provided where published. A GitHub Actions or Releases link means the corresponding versioned JAR has not been verified. Compilation alone does not establish in-game compatibility; intermediate versions 1.19–1.21.10 remain unverified unless specifically documented.
+**Build status:** ValkyriaItems rebranded modern JAR is waiting on CI compilation and release asset verification. Original 1.18.2 Mira JAR remains unchanged. In-game migration testing is outstanding.
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
-[Legacy source](https://github.com/FiveSOCE/Mira-Items/tree/compat/1.18.2) · [Modern source](https://github.com/FiveSOCE/Mira-Items) · [All releases](https://github.com/FiveSOCE/Mira-Items/releases)
+[Legacy source](https://github.com/FiveSOCE/Valkyria-Items/tree/compat/1.18.2) · [Modern source](https://github.com/FiveSOCE/Valkyria-Items) · [All releases](https://github.com/FiveSOCE/Valkyria-Items/releases)
+
+## Project Valkyria migration
+
+The modern plugin identity is **ValkyriaItems**, with `provides: [MiraItems]` for dependent plugins not yet migrated. Its new Java entrypoint lives under `com.valkyria` while original `com.mira` API classes remain available as a compatibility bridge.
+
+- Missing files are copied from `plugins/MiraItems/` to `plugins/ValkyriaItems/` on first startup; existing destination files are never overwritten and the legacy folder is kept for rollback.
+- Old permission and command aliases remain available during migration. Server item metadata and external plugin integrations require staging verification before production deployment.
+- Modern release JAR: `ValkyriaItems_1.21.11-26.3.jar`. The CI workflow replaces this README's modern download row with a direct asset link only after independently downloading and verifying the published JAR.
+- The original Paper 1.18.2 JAR is a separate legacy build, **not** an internally rebranded Valkyria plugin. Do not run both versions together.
 
 ## Dependencies and installation
 
