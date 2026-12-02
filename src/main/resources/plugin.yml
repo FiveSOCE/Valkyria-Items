@@ -1,6 +1,7 @@
-name: MiraItems
+name: ValkyriaItems
+provides: [MiraItems]
 version: 0.1.28
-main: com.mira.items.MiraItemsPlugin
+main: com.valkyria.items.ValkyriaItemsPlugin
 api-version: '1.21'
 authors: [FiveS]
 description: Tracked custom items with registry API, event expiry, dynamic lore and ability cooldown feedback.
@@ -13,9 +14,9 @@ commands:
     usage: /mi <player> <reward> OR /mi applyitem <item>
     aliases: [mitem, miraitem, miraitems]
     permission: miraitems.admin
-    permission-message: "You do not have permission to use MiraItems."
+    permission-message: "You do not have permission to use ValkyriaItems."
 
 permissions:
   miraitems.admin:
-    description: Allows MiraItems administration commands.
+    description: Allows ValkyriaItems administration commands.
     default: op
