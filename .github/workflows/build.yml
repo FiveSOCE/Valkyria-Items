@@ -25,7 +25,7 @@ jobs:
       - name: Verify Paper 1.21.11 compatibility
         run: gradle clean compileJava -PpaperApiVersion=1.21.11-R0.1-SNAPSHOT -PcompileJavaVersion=21 -PbytecodeJavaVersion=21 --stacktrace
 
-  compatibility-26-2:
+  compatibility-26-3:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,10 +37,10 @@ jobs:
         with:
           gradle-version: '9.1.0'
       - name: Verify Paper 26.2 compatibility
-        run: gradle clean compileJava -PpaperApiVersion=26.2.build.121-stable -PcompileJavaVersion=25 -PbytecodeJavaVersion=25 --stacktrace
+        run: gradle clean compileJava -PpaperApiVersion=26.3.build.264-stable -PcompileJavaVersion=25 -PbytecodeJavaVersion=25 --stacktrace
 
   build:
-    needs: [compatibility-1-21-11, compatibility-26-2]
+    needs: [compatibility-1-21-11, compatibility-26-3]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -56,18 +56,54 @@ jobs:
         run: gradle clean test build -PpaperApiVersion=1.21.11-R0.1-SNAPSHOT -PcompileJavaVersion=21 -PbytecodeJavaVersion=21 --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: MiraItems_1.21.11-26.2
-          path: build/libs/MiraItems_1.21.11-26.2.jar
+          name: ValkyriaItems_1.21.11-26.3
+          path: build/libs/ValkyriaItems_1.21.11-26.3.jar
           if-no-files-found: error
       - name: Publish release
         if: success() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="compat-modern-1.21.11-26.2"
-          JAR="build/libs/MiraItems_1.21.11-26.2.jar"
+          TAG="valkyria-modern-1.21.11-26.3"
+          JAR="build/libs/ValkyriaItems_1.21.11-26.3.jar"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$JAR" --clobber
           else
-            gh release create "$TAG" "$JAR" --target "${{ github.sha }}" --title "MiraItems v0.1.28" --notes "Adds /mi applyitem <item>. Admins can apply the authenticated MiraItem mechanics/ability layer to the single item in their main hand while preserving its material, display name, lore, enchantments, custom model and unrelated metadata. Effect overlays remain issuance-backed and signed, participate in normal cooldown/ability logic, and do not get canonical Mira resource-pack visuals forced onto them."
+            gh release create "$TAG" "$JAR" --target "${{ github.sha }}" --title "ValkyriaItems v0.1.28" --notes "Adds /mi applyitem <item>. Admins can apply the authenticated MiraItem mechanics/ability layer to the single item in their main hand while preserving its material, display name, lore, enchantments, custom model and unrelated metadata. Effect overlays remain issuance-backed and signed, participate in normal cooldown/ability logic, and do not get canonical Mira resource-pack visuals forced onto them."
+          fi
+      - name: Verify published release asset
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="valkyria-modern-1.21.11-26.3"
+          JAR="ValkyriaItems_1.21.11-26.3.jar"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$JAR"
+          mkdir -p verified-release
+          gh release download "$TAG" --pattern "$JAR" --dir verified-release --clobber
+          test -s "verified-release/$JAR"
+          sha256sum "verified-release/$JAR"
+      - name: Update modern download link after verification
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("README.md")
+          content = path.read_text()
+          url = "https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar"
+          row = "| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | \`ValkyriaItems_1.21.11-26.3.jar\` | [Download modern ValkyriaItems JAR](" + url + ") |"
+          content, count = re.subn(r"(?m)^\| \*\*Paper 1\.21\.11–26\.3\*\* \|.*$", lambda _: row, content)
+          if count != 1: raise SystemExit("Expected exactly one modern compatibility row")
+          content = re.sub(r"(?m)^\*\*Build status:\*\*.*$", "**Build status:** ValkyriaItems passed the configured modern compilation jobs and its correctly named release JAR was downloaded and verified in CI. In-game testing remains outstanding.", content)
+          path.write_text(content)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: verified ValkyriaItems modern JAR [skip ci]"
+            git push origin HEAD:main
           fi
