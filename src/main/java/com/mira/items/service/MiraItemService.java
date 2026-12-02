@@ -65,16 +65,16 @@ public final class MiraItemService {
         this.plugin = plugin;
         this.state = state;
         this.registry = registry;
-        this.itemIdKey = new NamespacedKey(plugin, "item_id");
-        this.issueIdKey = new NamespacedKey(plugin, "issue_id");
-        this.ownerUuidKey = new NamespacedKey(plugin, "owner_uuid");
-        this.ownerNameKey = new NamespacedKey(plugin, "owner_name");
-        this.issuedDateKey = new NamespacedKey(plugin, "issued_date");
-        this.signatureKey = new NamespacedKey(plugin, "signature");
-        this.renameValueKey = new NamespacedKey(plugin, "custom_name");
-        this.renameSignatureKey = new NamespacedKey(plugin, "custom_name_signature");
-        this.effectOverlayKey = new NamespacedKey(plugin, "effect_overlay");
-        this.effectOverlaySignatureKey = new NamespacedKey(plugin, "effect_overlay_signature");
+        this.itemIdKey = new NamespacedKey("miraitems", "item_id");
+        this.issueIdKey = new NamespacedKey("miraitems", "issue_id");
+        this.ownerUuidKey = new NamespacedKey("miraitems", "owner_uuid");
+        this.ownerNameKey = new NamespacedKey("miraitems", "owner_name");
+        this.issuedDateKey = new NamespacedKey("miraitems", "issued_date");
+        this.signatureKey = new NamespacedKey("miraitems", "signature");
+        this.renameValueKey = new NamespacedKey("miraitems", "custom_name");
+        this.renameSignatureKey = new NamespacedKey("miraitems", "custom_name_signature");
+        this.effectOverlayKey = new NamespacedKey("miraitems", "effect_overlay");
+        this.effectOverlaySignatureKey = new NamespacedKey("miraitems", "effect_overlay_signature");
         this.secret = ensureSecret();
     }
 
