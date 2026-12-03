@@ -69,8 +69,9 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$JAR" --clobber
           else
-            gh release create "$TAG" "$JAR" --target "${{ github.sha }}" --title "ValkyriaItems v0.1.28" --notes "Adds /mi applyitem <item>. Admins can apply the authenticated MiraItem mechanics/ability layer to the single item in their main hand while preserving its material, display name, lore, enchantments, custom model and unrelated metadata. Effect overlays remain issuance-backed and signed, participate in normal cooldown/ability logic, and do not get canonical Mira resource-pack visuals forced onto them."
+            gh release create "$TAG" "$JAR" --target "${{ github.sha }}" --title "ValkyriaItems v0.1.30" --notes "Vanilla item appearance; mechanics unchanged."
           fi
+          gh release edit "$TAG" --title "ValkyriaItems v0.1.30" --notes "Vanilla item appearance; mechanics unchanged."
       - name: Verify published release asset
         if: success() && github.ref == 'refs/heads/main'
         env:
@@ -82,6 +83,7 @@ jobs:
           mkdir -p verified-release
           gh release download "$TAG" --pattern "$JAR" --dir verified-release --clobber
           test -s "verified-release/$JAR"
+          cmp "build/libs/$JAR" "verified-release/$JAR"
           sha256sum "verified-release/$JAR"
       - name: Update modern download link after verification
         if: success() && github.ref == 'refs/heads/main'
@@ -94,10 +96,10 @@ jobs:
           path = Path("README.md")
           content = path.read_text()
           url = "https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar"
-          row = "| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download modern ValkyriaItems JAR](" + url + ") |"
+          row = "| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download v0.1.30 JAR](" + url + ") |"
           content, count = re.subn(r"(?m)^\| \*\*Paper 1\.21\.11–26\.3\*\* \|.*$", lambda _: row, content)
           if count != 1: raise SystemExit("Expected exactly one modern compatibility row")
-          content = re.sub(r"(?m)^\*\*Build status:\*\*.*$", "**Build status:** ValkyriaItems passed the configured modern compilation jobs and its correctly named release JAR was downloaded and verified in CI. In-game testing remains outstanding.", content)
+          content = re.sub(r"(?m)^\*\*Build status:\*\*.*$", "**Build status:** v0.1.30 passed compatibility and packaging jobs; the published JAR was downloaded and matched against the build. In-game testing remains outstanding.", content)
           path.write_text(content)
           PY
           git config user.name "github-actions[bot]"

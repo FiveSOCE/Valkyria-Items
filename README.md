@@ -9,9 +9,9 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 | Server target | Java | Final JAR name | Download |
 | --- | --- | --- | --- |
 | **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
-| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download v0.1.29 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
+| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download previous v0.1.29 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
 
-**Build status:** v0.1.29 passed ([CI run 47169017558](https://github.com/FiveSOCE/Valkyria-Items/actions/runs/47169017558)), source `737598fac64e720614e8e6bd19b81e46483d7abe`. Both Paper compatibility jobs, packaging, publication and published asset verification passed. Published JAR SHA-256: `24a81808a5d9b0ceb506bc441b14928f87381b82eafac0cb3c357a434eb4dfb7`. Live integration testing remains outstanding.
+**Build status:** v0.1.30 source updated; the download remains v0.1.29 until CI publishes and verifies the replacement.
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
@@ -30,7 +30,6 @@ The modern plugin identity is **ValkyriaItems**, with `provides: [MiraItems]` fo
 
 - **Required:** Matching Paper and Java runtime, plus a matching **MiraCore** JAR.
 - **Optional:** MiraEnchantments to prevent protected items from receiving runes; PlaceholderAPI, LuckPerms for rank vouchers, EssentialsX, MiraKits, MiraTags, MiraAirdrops, MiraPinata where installed and version-compatible.
-- **Resource pack:** Not required. Visuals are external to ValkyriaItems.
 - Back up `plugins/MiraItems/` and remove the older JAR before installing a matching build.
 
 ## Commands and permissions
@@ -91,13 +90,9 @@ Visible lore can remain clean while MiraItems validates the hidden identity. Mat
 - grants Resistance II, Speed II and Regeneration II for 30 seconds
 - 5-minute cooldown per issued horn
 
-## Visual independence (v0.1.29)
+## Vanilla item appearance (v0.1.30)
 
-Newly issued items use vanilla base materials and no custom model assignment. Authentication, abilities, issuance limits, names, lore, enchants and set bonuses remain unchanged. No resource pack or MythicArmors dependency is required.
-
-Existing canonical items have exact retired Mira item-model assignments removed lazily during normal integrity scans or /mitem migrate. Old configured Dark Rider visual keys are read only for migration; keep that legacy configuration until migration is complete. Known old equipment models revert to Netherite while other equipment properties remain unchanged. Effect-overlay items are never visually modified by this migration. Other external model keys are not stripped; do not reuse retired keys. Stored/offline items are cleaned when subsequently scanned, not by an offline inventory rewrite.
-
-Use /mi applyitem on an externally created item to attach signed mechanics without modifying its appearance. Nexo/MythicArmors compatibility requires live testing.
+New items use their default vanilla materials. ValkyriaItems does not assign, enforce, remove or migrate item or armour models. Names, lore, enchantments, abilities, authentication and set bonuses remain intact. Existing items retain their metadata; use newly issued items for a clean test.
 
 ## Dynamic Vouchers
 
@@ -155,7 +150,6 @@ This preserves the held item's:
 - display name
 - lore
 - enchantments
-- custom model
 - unrelated metadata
 
 The mechanics overlay remains authenticated, signed and issuance-backed, participates in normal MiraItems cooldown/ability logic, and deliberately does **not** modify the customized carrier item's visuals.

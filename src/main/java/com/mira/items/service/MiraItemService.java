@@ -13,7 +13,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.MusicInstrumentMeta;
-import org.bukkit.inventory.meta.components.EquippableComponent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -232,7 +231,6 @@ public final class MiraItemService {
             return Optional.empty();
         }
 
-        if (!overlay && invalidateOnFailure && clearRetiredVisuals(meta, definition.id())) item.setItemMeta(meta);
         return Optional.of(definition);
     }
 
@@ -306,7 +304,6 @@ public final class MiraItemService {
             pdc.remove(renameSignatureKey);
         }
         meta.lore(expectedLore(definition, record.ownerName(), record.date()));
-        clearRetiredVisuals(meta, definition.id());
         pdc.set(itemIdKey, PersistentDataType.STRING, definition.id());
         pdc.set(issueIdKey, PersistentDataType.STRING, issueId.toString());
         pdc.set(ownerUuidKey, PersistentDataType.STRING, record.ownerId().toString());
@@ -365,8 +362,6 @@ public final class MiraItemService {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) return;
         ItemMeta meta = item.getItemMeta();
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
-        String backedItemId = pdc.get(itemIdKey, PersistentDataType.STRING);
-        boolean effectsOnly = pdc.has(effectOverlayKey, PersistentDataType.BYTE);
 
         pdc.remove(itemIdKey);
         pdc.remove(issueIdKey);
@@ -378,51 +373,7 @@ public final class MiraItemService {
         pdc.remove(renameSignatureKey);
         pdc.remove(effectOverlayKey);
         pdc.remove(effectOverlaySignatureKey);
-        if (!effectsOnly) clearRetiredVisuals(meta, backedItemId);
         item.setItemMeta(meta);
-    }
-
-    // Migration only: recognize exact retired assignments, never enforce a model.
-    // The old configuration is read solely to recognize explicitly configured legacy armour keys.
-    private boolean clearRetiredVisuals(ItemMeta meta, String id) {
-        if (id == null) return false;
-        String legacy = switch (id) {
-            case "pyro_axe", "excalibur", "lochaber_axe", "empower",
-                 "dark_rider_helmet", "dark_rider_chestplate", "dark_rider_leggings", "dark_rider_boots",
-                 "voucher_jellylegs", "voucher_fly", "voucher_airdrop", "voucher_pinata" -> id;
-            default -> id.startsWith("voucher_rank_") ? "voucher_rank"
-                    : id.startsWith("voucher_kit_") ? "voucher_temp_kit"
-                    : id.startsWith("voucher_home_") ? "voucher_home_upgrade" : null;
-        };
-        boolean changed = false;
-        NamespacedKey model = meta.getItemModel();
-        if (model != null && ((legacy != null && model.equals(new NamespacedKey("mira", legacy)))
-                || (id.equals("dark_rider_helmet") && retiredArmorKey(model, "helmet-item-model")))) {
-            meta.setItemModel(null);
-            changed = true;
-        }
-        String equipmentSetting = switch (id) {
-            case "dark_rider_chestplate" -> "chestplate-equipment-model";
-            case "dark_rider_leggings" -> "leggings-equipment-model";
-            case "dark_rider_boots" -> "boots-equipment-model";
-            default -> null;
-        };
-        if (equipmentSetting != null && meta.hasEquippable()) {
-            EquippableComponent equippable = meta.getEquippable();
-            NamespacedKey equipment = equippable.getModel();
-            if (equipment != null && retiredArmorKey(equipment, equipmentSetting)) {
-                equippable.setModel(NamespacedKey.minecraft("netherite"));
-                meta.setEquippable(equippable);
-                changed = true;
-            }
-        }
-        return changed;
-    }
-
-    private boolean retiredArmorKey(NamespacedKey model, String setting) {
-        String raw = plugin.getConfig().getString("mythic-armors.dark-rider." + setting, "").trim();
-        return !raw.isEmpty() && !model.equals(NamespacedKey.minecraft("netherite"))
-                && model.toString().equalsIgnoreCase(raw);
     }
 
     private List<Component> expectedLore(MiraItemDefinition definition, String ownerName, String date) {

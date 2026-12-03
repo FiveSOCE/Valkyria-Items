@@ -1,6 +1,6 @@
 name: ValkyriaItems
 provides: [MiraItems]
-version: 0.1.29
+version: 0.1.30
 main: com.valkyria.items.ValkyriaItemsPlugin
 api-version: '1.21'
 authors: [FiveS]
