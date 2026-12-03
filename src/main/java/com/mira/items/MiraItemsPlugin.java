@@ -79,7 +79,7 @@ public class MiraItemsPlugin extends JavaPlugin {
         }, 20L, 20L);
 
         core.modules().setHealth(this, ModuleHealth.HEALTHY,
-                "Custom item/ability registries, event windows, Core cooldowns, Dark Rider set bonuses + MythicArmors integration, verification tools and PAPI displays ready");
+                "Custom item/ability registries, event windows, Core cooldowns, Dark Rider set bonuses, verification tools and PAPI displays ready");
         getLogger().info("ValkyriaItems v" + getPluginMeta().getVersion() + " enabled.");
     }
 

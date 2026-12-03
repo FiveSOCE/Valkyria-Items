@@ -10,7 +10,6 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.MusicInstrument;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.MusicInstrumentMeta;
@@ -43,22 +42,6 @@ public final class MiraItemService {
     private final NamespacedKey renameSignatureKey;
     private final NamespacedKey effectOverlayKey;
     private final NamespacedKey effectOverlaySignatureKey;
-    private static final NamespacedKey PYRO_AXE_MODEL = new NamespacedKey("mira", "pyro_axe");
-    private static final NamespacedKey EXCALIBUR_MODEL = new NamespacedKey("mira", "excalibur");
-    private static final NamespacedKey LOCHABER_AXE_MODEL = new NamespacedKey("mira", "lochaber_axe");
-    private static final NamespacedKey EMPOWER_MODEL = new NamespacedKey("mira", "empower");
-    private static final NamespacedKey DARK_RIDER_HELMET_MODEL = new NamespacedKey("mira", "dark_rider_helmet");
-    private static final NamespacedKey DARK_RIDER_CHESTPLATE_MODEL = new NamespacedKey("mira", "dark_rider_chestplate");
-    private static final NamespacedKey DARK_RIDER_LEGGINGS_MODEL = new NamespacedKey("mira", "dark_rider_leggings");
-    private static final NamespacedKey DARK_RIDER_BOOTS_MODEL = new NamespacedKey("mira", "dark_rider_boots");
-    private static final NamespacedKey VANILLA_NETHERITE_EQUIPMENT_MODEL = new NamespacedKey("minecraft", "netherite");
-    private static final NamespacedKey VOUCHER_RANK_MODEL = new NamespacedKey("mira", "voucher_rank");
-    private static final NamespacedKey VOUCHER_PINATA_MODEL = new NamespacedKey("mira", "voucher_pinata");
-    private static final NamespacedKey VOUCHER_AIRDROP_MODEL = new NamespacedKey("mira", "voucher_airdrop");
-    private static final NamespacedKey VOUCHER_HOME_MODEL = new NamespacedKey("mira", "voucher_home_upgrade");
-    private static final NamespacedKey VOUCHER_JELLYLEGS_MODEL = new NamespacedKey("mira", "voucher_jellylegs");
-    private static final NamespacedKey VOUCHER_FLY_MODEL = new NamespacedKey("mira", "voucher_fly");
-    private static final NamespacedKey VOUCHER_TEMP_KIT_MODEL = new NamespacedKey("mira", "voucher_temp_kit");
     private final String secret;
 
     public MiraItemService(MiraItemsPlugin plugin, ItemStateStore state, CustomItemRegistryService registry) {
@@ -90,7 +73,6 @@ public final class MiraItemService {
             meta.displayName(Text.component(resolve(definition.displayName(), definition, record.ownerName(), record.date())));
             meta.lore(expectedLore(definition, record.ownerName(), record.date()));
             definition.enchants().forEach((enchantment, level) -> meta.addEnchant(enchantment, level, true));
-            applyCanonicalVisuals(meta, definition);
             if (definition.ability(MiraAbility.EMPOWER)) {
                 if (!(meta instanceof MusicInstrumentMeta instrumentMeta)) throw new IllegalStateException("GOAT_HORN did not expose MusicInstrumentMeta");
                 instrumentMeta.setInstrument(MusicInstrument.YEARN_GOAT_HORN);
@@ -250,31 +232,7 @@ public final class MiraItemService {
             return Optional.empty();
         }
 
-        // Canonical issued MiraItems own their resource-pack visuals. Effect overlays explicitly do not:
-        // they preserve whatever model/material/name/lore the held item already had.
-        if (!overlay) {
-            boolean visualChanged = false;
-            NamespacedKey expectedModel = modelKey(definition);
-            if (expectedModel != null && !expectedModel.equals(meta.getItemModel())) {
-                meta.setItemModel(expectedModel);
-                visualChanged = true;
-            }
-            NamespacedKey expectedEquipment = equipmentModelKey(definition);
-            EquipmentSlot expectedSlot = armorSlot(definition.id());
-            if (expectedEquipment != null && expectedSlot != null) {
-                EquippableComponent equippable = meta.getEquippable();
-                if (!expectedEquipment.equals(equippable.getModel())
-                        || expectedSlot != equippable.getSlot()
-                        || !equippable.isSwappable()
-                        || !equippable.isDispensable()
-                        || !equippable.isDamageOnHurt()) {
-                    configureDarkRiderEquippable(equippable, expectedEquipment, expectedSlot);
-                    meta.setEquippable(equippable);
-                    visualChanged = true;
-                }
-            }
-            if (visualChanged) item.setItemMeta(meta);
-        }
+        if (!overlay && invalidateOnFailure && clearRetiredVisuals(meta, definition.id())) item.setItemMeta(meta);
         return Optional.of(definition);
     }
 
@@ -348,7 +306,7 @@ public final class MiraItemService {
             pdc.remove(renameSignatureKey);
         }
         meta.lore(expectedLore(definition, record.ownerName(), record.date()));
-        applyCanonicalVisuals(meta, definition);
+        clearRetiredVisuals(meta, definition.id());
         pdc.set(itemIdKey, PersistentDataType.STRING, definition.id());
         pdc.set(issueIdKey, PersistentDataType.STRING, issueId.toString());
         pdc.set(ownerUuidKey, PersistentDataType.STRING, record.ownerId().toString());
@@ -399,14 +357,6 @@ public final class MiraItemService {
                 invalidated++;
                 continue;
             }
-            if (isEffectOverlay(item)) continue;
-
-            // Canonical issued items keep their canonical resource-pack model.
-            ItemMeta meta = item.getItemMeta();
-            if (meta != null) {
-                applyCanonicalVisuals(meta, definition.get());
-                item.setItemMeta(meta);
-            }
         }
         return invalidated;
     }
@@ -428,106 +378,51 @@ public final class MiraItemService {
         pdc.remove(renameSignatureKey);
         pdc.remove(effectOverlayKey);
         pdc.remove(effectOverlaySignatureKey);
-
-        // Effect overlays never own the item's visuals, so stripping backing must not touch them.
-        if (effectsOnly) {
-            item.setItemMeta(meta);
-            return;
-        }
-
-        NamespacedKey itemModel = meta.getItemModel();
-        if (itemModel != null && (itemModel.getNamespace().equals("mira") || itemModel.getNamespace().equals("mythicarmor"))) {
-            meta.setItemModel(null);
-        }
-        EquipmentSlot vanillaSlot = armorSlot(backedItemId);
-        if (vanillaSlot != null) {
-            EquippableComponent equippable = meta.getEquippable();
-            configureDarkRiderEquippable(equippable, VANILLA_NETHERITE_EQUIPMENT_MODEL, vanillaSlot);
-            meta.setEquippable(equippable);
-        }
+        if (!effectsOnly) clearRetiredVisuals(meta, backedItemId);
         item.setItemMeta(meta);
     }
 
-    private NamespacedKey modelKey(MiraItemDefinition definition) {
-        String id = definition.id().toLowerCase(java.util.Locale.ROOT);
-        if (id.equals("pyro_axe")) return PYRO_AXE_MODEL;
-        if (id.equals("excalibur")) return EXCALIBUR_MODEL;
-        if (id.equals("lochaber_axe")) return LOCHABER_AXE_MODEL;
-        if (id.equals("empower")) return EMPOWER_MODEL;
-        if (id.equals("dark_rider_helmet")) return darkRiderHelmetItemModel();
-        if (id.equals("dark_rider_chestplate")) return DARK_RIDER_CHESTPLATE_MODEL;
-        if (id.equals("dark_rider_leggings")) return DARK_RIDER_LEGGINGS_MODEL;
-        if (id.equals("dark_rider_boots")) return DARK_RIDER_BOOTS_MODEL;
-        if (id.startsWith("voucher_rank_")) return VOUCHER_RANK_MODEL;
-        if (id.startsWith("voucher_kit_")) return VOUCHER_TEMP_KIT_MODEL;
-        if (id.startsWith("voucher_home_")) return VOUCHER_HOME_MODEL;
-        if (id.equals("voucher_jellylegs")) return VOUCHER_JELLYLEGS_MODEL;
-        if (id.equals("voucher_fly")) return VOUCHER_FLY_MODEL;
-        if (id.equals("voucher_airdrop")) return VOUCHER_AIRDROP_MODEL;
-        if (id.equals("voucher_pinata")) return VOUCHER_PINATA_MODEL;
-        return null;
-    }
-
-    private NamespacedKey equipmentModelKey(MiraItemDefinition definition) {
-        if (!definition.ability(MiraAbility.DARK_RIDER)) return null;
-        return switch (definition.id().toLowerCase(java.util.Locale.ROOT)) {
-            case "dark_rider_chestplate" -> configuredMythicArmorKey("chestplate-equipment-model");
-            case "dark_rider_leggings" -> configuredMythicArmorKey("leggings-equipment-model");
-            case "dark_rider_boots" -> configuredMythicArmorKey("boots-equipment-model");
-            default -> VANILLA_NETHERITE_EQUIPMENT_MODEL;
+    // Migration only: recognize exact retired assignments, never enforce a model.
+    // The old configuration is read solely to recognize explicitly configured legacy armour keys.
+    private boolean clearRetiredVisuals(ItemMeta meta, String id) {
+        if (id == null) return false;
+        String legacy = switch (id) {
+            case "pyro_axe", "excalibur", "lochaber_axe", "empower",
+                 "dark_rider_helmet", "dark_rider_chestplate", "dark_rider_leggings", "dark_rider_boots",
+                 "voucher_jellylegs", "voucher_fly", "voucher_airdrop", "voucher_pinata" -> id;
+            default -> id.startsWith("voucher_rank_") ? "voucher_rank"
+                    : id.startsWith("voucher_kit_") ? "voucher_temp_kit"
+                    : id.startsWith("voucher_home_") ? "voucher_home_upgrade" : null;
         };
-    }
-
-    private NamespacedKey darkRiderHelmetItemModel() {
-        NamespacedKey configured = configuredMythicArmorKey("helmet-item-model");
-        return configured.equals(VANILLA_NETHERITE_EQUIPMENT_MODEL) ? DARK_RIDER_HELMET_MODEL : configured;
-    }
-
-    private NamespacedKey configuredMythicArmorKey(String key) {
-        boolean enabled = plugin.getConfig().getBoolean("mythic-armors.dark-rider.enabled", false)
-                && plugin.getServer().getPluginManager().isPluginEnabled("MythicArmors");
-        if (!enabled) return VANILLA_NETHERITE_EQUIPMENT_MODEL;
-
-        String raw = plugin.getConfig().getString("mythic-armors.dark-rider." + key, "").trim().toLowerCase(java.util.Locale.ROOT);
-        if (raw.isEmpty()) return VANILLA_NETHERITE_EQUIPMENT_MODEL;
-        int separator = raw.indexOf(':');
-        if (separator <= 0 || separator == raw.length() - 1) {
-            plugin.getLogger().warning("Invalid MythicArmors key for " + key + ": " + raw + "; using vanilla Netherite.");
-            return VANILLA_NETHERITE_EQUIPMENT_MODEL;
+        boolean changed = false;
+        NamespacedKey model = meta.getItemModel();
+        if (model != null && ((legacy != null && model.equals(new NamespacedKey("mira", legacy)))
+                || (id.equals("dark_rider_helmet") && retiredArmorKey(model, "helmet-item-model")))) {
+            meta.setItemModel(null);
+            changed = true;
         }
-        return new NamespacedKey(raw.substring(0, separator), raw.substring(separator + 1));
-    }
-
-    private void applyCanonicalVisuals(ItemMeta meta, MiraItemDefinition definition) {
-        NamespacedKey model = modelKey(definition);
-        if (model != null) meta.setItemModel(model);
-
-        NamespacedKey equipment = equipmentModelKey(definition);
-        EquipmentSlot slot = armorSlot(definition.id());
-        if (equipment != null && slot != null) {
-            EquippableComponent equippable = meta.getEquippable();
-            configureDarkRiderEquippable(equippable, equipment, slot);
-            meta.setEquippable(equippable);
-        }
-    }
-
-    private static void configureDarkRiderEquippable(EquippableComponent equippable, NamespacedKey model, EquipmentSlot slot) {
-        equippable.setModel(model);
-        equippable.setSlot(slot);
-        equippable.setSwappable(true);
-        equippable.setDispensable(true);
-        equippable.setDamageOnHurt(true);
-    }
-
-    private static EquipmentSlot armorSlot(String itemId) {
-        if (itemId == null) return null;
-        return switch (itemId.toLowerCase(java.util.Locale.ROOT)) {
-            case "dark_rider_helmet" -> EquipmentSlot.HEAD;
-            case "dark_rider_chestplate" -> EquipmentSlot.CHEST;
-            case "dark_rider_leggings" -> EquipmentSlot.LEGS;
-            case "dark_rider_boots" -> EquipmentSlot.FEET;
+        String equipmentSetting = switch (id) {
+            case "dark_rider_chestplate" -> "chestplate-equipment-model";
+            case "dark_rider_leggings" -> "leggings-equipment-model";
+            case "dark_rider_boots" -> "boots-equipment-model";
             default -> null;
         };
+        if (equipmentSetting != null && meta.hasEquippable()) {
+            EquippableComponent equippable = meta.getEquippable();
+            NamespacedKey equipment = equippable.getModel();
+            if (equipment != null && retiredArmorKey(equipment, equipmentSetting)) {
+                equippable.setModel(NamespacedKey.minecraft("netherite"));
+                meta.setEquippable(equippable);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private boolean retiredArmorKey(NamespacedKey model, String setting) {
+        String raw = plugin.getConfig().getString("mythic-armors.dark-rider." + setting, "").trim();
+        return !raw.isEmpty() && !model.equals(NamespacedKey.minecraft("netherite"))
+                && model.toString().equalsIgnoreCase(raw);
     }
 
     private List<Component> expectedLore(MiraItemDefinition definition, String ownerName, String date) {

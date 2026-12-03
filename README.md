@@ -2,7 +2,7 @@
 
 Scarce tracked-special-item and voucher system for the Mira Paper server suite.
 
-MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits and integrity checks, provides permanent resource-pack model identities, and attaches custom combat/utility mechanics to authenticated issued copies.
+MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits and integrity checks, and attaches custom combat/utility mechanics to authenticated issued copies.
 
 ## Downloads and compatibility
 
@@ -11,7 +11,7 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 | **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
 | **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download modern ValkyriaItems JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
 
-**Build status:** ValkyriaItems passed the configured modern compilation jobs and its correctly named release JAR was downloaded and verified in CI. In-game testing remains outstanding.
+**Build status:** v0.1.29 source pending CI; download remains the previously published build.
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
@@ -29,8 +29,8 @@ The modern plugin identity is **ValkyriaItems**, with `provides: [MiraItems]` fo
 ## Dependencies and installation
 
 - **Required:** Matching Paper and Java runtime, plus a matching **MiraCore** JAR.
-- **Optional:** MiraEnchantments to prevent protected items from receiving runes; PlaceholderAPI, LuckPerms for rank vouchers, EssentialsX, MiraKits, MiraTags, MiraAirdrops, MiraPinata and MythicArmors, where installed and version-compatible.
-- **Resource pack:** Model files are required for custom visual appearance. The legacy client needs `CustomModelData` overrides, whereas modern item-model components need modern pack definitions.
+- **Optional:** MiraEnchantments to prevent protected items from receiving runes; PlaceholderAPI, LuckPerms for rank vouchers, EssentialsX, MiraKits, MiraTags, MiraAirdrops, MiraPinata where installed and version-compatible.
+- **Resource pack:** Not required. Visuals are external to ValkyriaItems.
 - Back up `plugins/MiraItems/` and remove the older JAR before installing a matching build.
 
 ## Commands and permissions
@@ -91,26 +91,13 @@ Visible lore can remain clean while MiraItems validates the hidden identity. Mat
 - grants Resistance II, Speed II and Regeneration II for 30 seconds
 - 5-minute cooldown per issued horn
 
-## Resource-Pack Models
+## Visual independence (v0.1.29)
 
-Canonical models are applied only to authenticated MiraItems; vanilla base items keep their normal appearance.
+Newly issued items use vanilla base materials and no custom model assignment. Authentication, abilities, issuance limits, names, lore, enchants and set bonuses remain unchanged. No resource pack or MythicArmors dependency is required.
 
-Current stable model keys include:
+Existing canonical items have exact retired Mira item-model assignments removed lazily during normal integrity scans or /mitem migrate. Old configured Dark Rider visual keys are read only for migration; keep that legacy configuration until migration is complete. Known old equipment models revert to Netherite while other equipment properties remain unchanged. Effect-overlay items are never visually modified by this migration. Other external model keys are not stripped; do not reuse retired keys. Stored/offline items are cleaned when subsequently scanned, not by an offline inventory rewrite.
 
-```text
-mira:excalibur
-mira:lochaber_axe
-mira:empower
-mira:voucher_rank
-mira:voucher_pinata
-mira:voucher_airdrop
-mira:voucher_home_upgrade
-mira:voucher_jellylegs
-mira:voucher_fly
-mira:voucher_temp_kit
-```
-
-Valid claimed MiraItems continuously re-enforce their canonical model during inventory maintenance.
+Use /mi applyitem on an externally created item to attach signed mechanics without modifying its appearance. Nexo/MythicArmors compatibility requires live testing.
 
 ## Dynamic Vouchers
 
@@ -171,7 +158,7 @@ This preserves the held item's:
 - custom model
 - unrelated metadata
 
-The mechanics overlay remains authenticated, signed and issuance-backed, participates in normal MiraItems cooldown/ability logic, and deliberately does **not** force the canonical Mira resource-pack visual onto the customized carrier item.
+The mechanics overlay remains authenticated, signed and issuance-backed, participates in normal MiraItems cooldown/ability logic, and deliberately does **not** modify the customized carrier item's visuals.
 
 ## Kit Voucher Delivery
 

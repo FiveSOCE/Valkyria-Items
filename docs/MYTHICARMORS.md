@@ -1,19 +1,5 @@
-# MythicArmors integration
+# External armour visuals (v0.1.29)
 
-MiraItems owns Dark Rider gameplay, authentication and set bonuses. MythicArmors owns the worn 3D geometry.
+ValkyriaItems no longer configures MythicArmors or assigns equipment models. Create and obtain the desired armour using your external visual plugin, then apply the appropriate Dark Rider ability to each held piece with /mi applyitem dark_rider_helmet (or chestplate, leggings, boots). Test the full set and authentication in-game. No direct integration is required or provided.
 
-## Model workflow
-
-1. Build `dark_rider.bbmodel` from the official MythicArmors armor template.
-2. Preserve all required bone names and pivot points.
-3. Place the model in `plugins/MythicArmors/models/`.
-4. Run `/ma reload`.
-5. Verify the loaded set with `/ma list` and test generated pieces with `/ma give <player> dark_rider <piece>`.
-6. Copy the generated component keys into `plugins/MiraItems/config.yml`:
-   - `helmet-item-model`
-   - `chestplate-equipment-model`
-   - `leggings-equipment-model`
-   - `boots-equipment-model`
-7. Set `mythic-armors.dark-rider.enabled: true` and restart/reload MiraItems.
-
-Until enabled with valid keys, Dark Rider armor remains safely equippable as Netherite and uses Mira's normal inventory icons. No ItemDisplay entities are used.
+Existing canonical items migrate exact old configured visual keys during integrity scans. Retain the former mythic-armors configuration until affected items have been migrated; it is only read to identify legacy assignments. New installations do not generate that configuration.
