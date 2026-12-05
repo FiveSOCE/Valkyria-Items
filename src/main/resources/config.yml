@@ -4,7 +4,7 @@ security:
   secret: ""
 
 mechanics:
-  pyro-reset-seconds: 5
+  # Pyro combos expire after 30 seconds of inactivity.
   excalibur-duration-ticks: 60
   excalibur-cooldown-ticks: 600
   lochaber-pull-strength: 1.35
