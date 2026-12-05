@@ -44,6 +44,7 @@ public final class SpecialItemListener implements Listener {
     private final AbilityRegistryService abilities;
     private final Map<UUID, PyroChain> pyroChains = new HashMap<>();
     private final Map<UUID, Integer> lochaberHits = new HashMap<>();
+    private final Map<EntityDamageByEntityEvent, PyroChain> pendingPyro = new java.util.WeakHashMap<>();
     private int maintenanceRuns;
 
     public SpecialItemListener(MiraItemsPlugin plugin, MiraCore core, MiraItemService items,
@@ -119,11 +120,15 @@ public final class SpecialItemListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        pyroChains.remove(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        pyroChains.remove(id);
+        pyroChains.values().removeIf(chain -> chain.targetId().equals(id));
     }
 
     public void maintenance() {
         maintenanceRuns++;
+        long now = System.currentTimeMillis();
+        pyroChains.values().removeIf(chain -> now - chain.lastHitMillis() >= 30000L);
         int scanEvery = Math.max(1, plugin.getConfig().getInt("integrity.scan-interval-ticks", 40) / 20);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -139,6 +144,11 @@ public final class SpecialItemListener implements Listener {
             Optional<MiraItemDefinition> heldDefinition = items.identify(held);
             if (heldDefinition.isEmpty()) continue;
             MiraItemDefinition definition = heldDefinition.get();
+
+            if (definition.ability(MiraAbility.PYRO) && state.enabled(definition.id())) {
+                PyroChain chain = pyroChains.get(player.getUniqueId());
+                if (chain != null) pyroBar(player, chain.hitCount());
+            }
 
             if (definition.ability(MiraAbility.LOCHABER) && state.enabled(definition.id())) {
                 int duration = plugin.getConfig().getInt("mechanics.lochaber-fatigue-duration-ticks", 60);
@@ -171,20 +181,38 @@ public final class SpecialItemListener implements Listener {
 
     private void applyPyro(EntityDamageByEntityEvent event, Player attacker, LivingEntity target) {
         long now = System.currentTimeMillis();
-        long resetMillis = plugin.getConfig().getLong("mechanics.pyro-reset-seconds", 5L) * 1000L;
         PyroChain previous = pyroChains.get(attacker.getUniqueId());
         int hit = 1;
-        if (previous != null && previous.targetId().equals(target.getUniqueId()) && now - previous.lastHitMillis() <= resetMillis) {
-            hit = previous.hitCount() + 1;
+        if (previous != null && previous.targetId().equals(target.getUniqueId()) && now - previous.lastHitMillis() < 30000L) {
+            hit = Math.min(3, previous.hitCount() + 1);
         }
-        pyroChains.put(attacker.getUniqueId(), new PyroChain(target.getUniqueId(), now, hit));
+        pendingPyro.put(event, new PyroChain(target.getUniqueId(), now, hit));
+        event.setDamage(event.getDamage() * hit);
+    }
 
-        int exponent = Math.min(2, Math.max(0, hit - 1));
-        event.setDamage(event.getDamage() * Math.pow(2.0D, exponent));
-        if (hit >= 2) {
-            target.getWorld().playSound(target.getLocation(), Sound.ENTITY_WITHER_BREAK_BLOCK, 1.0F, 1.0F);
-            target.getWorld().playSound(target.getLocation(), Sound.BLOCK_ANVIL_LAND, 1.0F, 1.0F);
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void confirmPyroHit(EntityDamageByEntityEvent event) {
+        PyroChain next = pendingPyro.remove(event);
+        if (event.isCancelled() || event.getFinalDamage() <= 0) return;
+        Player attacker = event.getDamager() instanceof Player p ? p :
+                event.getDamager() instanceof org.bukkit.entity.Projectile projectile
+                && projectile.getShooter() instanceof Player shooter ? shooter : null;
+        if (attacker == null) return;
+        if (event.getEntity() instanceof Player victim) {
+            PyroChain chain = pyroChains.get(victim.getUniqueId());
+            if (chain != null && chain.targetId().equals(attacker.getUniqueId())) {
+                pyroChains.remove(victim.getUniqueId());
+                victim.sendActionBar(Component.text("Pyro combo reset | 1x next hit", NamedTextColor.RED));
+            }
         }
+        if (next != null) {
+            pyroChains.put(attacker.getUniqueId(), next);
+            pyroBar(attacker, next.hitCount());
+        }
+    }
+
+    private void pyroBar(Player player, int hits) {
+        player.sendActionBar(Component.text("PYRO COMBO | " + hits + "/3 | " + hits + "x DAMAGE", NamedTextColor.GOLD));
     }
 
     private void applyExcalibur(ItemStack weapon, Player attacker, LivingEntity target) {
