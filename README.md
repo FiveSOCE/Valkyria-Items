@@ -11,7 +11,7 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 | **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
 | **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download v0.1.30 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
 
-**Build status:** v0.1.30 passed compatibility and packaging jobs; the published JAR was downloaded and matched against the build. In-game testing remains outstanding.
+**Build status:** Updated modern release published and verified by [CI run 47574769337](https://github.com/FiveSOCE/Valkyria-Items/actions/runs/47574769337), source `994814d`. In-game testing remains outstanding.
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
@@ -62,9 +62,11 @@ Visible lore can remain clean while MiraItems validates the hidden identity. Mat
 
 - Netherite Axe
 - Sharpness V / Fire Aspect II
-- consecutive hits on the same target scale through 1x → 2x → 4x damage
-- chain remains capped at 4x until reset
-- hit two onward plays the configured Wither block-break and anvil-land sounds from the target location
+- consecutive damaging hits on the same target scale through 1x → 2x → 3x damage
+- combo capped at 3x; switching targets starts a new combo
+- retaliation from the tracked opponent resets the combo; other players do not reset it
+- combos expire after 30 seconds without a qualifying hit
+- action bar displays combo stacks and multiplier
 
 ### Excalibur
 
