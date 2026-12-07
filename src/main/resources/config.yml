@@ -4,6 +4,19 @@ security:
   secret: ""
 
 mechanics:
+  pyro:
+    damage-multipliers: [1.0, 1.5, 2.0]
+    timeout-seconds: 30
+    sound:
+      enabled: true
+      key: minecraft:entity.blaze.hurt
+      volume: 1.0
+      pitch: 1.0
+  lochaber:
+    chance: 15
+    cooldown-seconds: 15
+    maximum-distance: 5.0
+    particles: true
   # Pyro combos expire after 30 seconds of inactivity.
   excalibur-duration-ticks: 60
   excalibur-cooldown-ticks: 600
