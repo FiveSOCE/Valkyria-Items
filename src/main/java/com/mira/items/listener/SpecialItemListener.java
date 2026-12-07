@@ -43,7 +43,7 @@ public final class SpecialItemListener implements Listener {
     private final ItemStateStore state;
     private final AbilityRegistryService abilities;
     private final Map<UUID, PyroChain> pyroChains = new HashMap<>();
-    private final Map<UUID, Integer> lochaberHits = new HashMap<>();
+    private final Map<UUID, Long> lochaberCooldowns = new HashMap<>();
     private final Map<EntityDamageByEntityEvent, PyroChain> pendingPyro = new java.util.WeakHashMap<>();
     private int maintenanceRuns;
 
@@ -128,7 +128,7 @@ public final class SpecialItemListener implements Listener {
     public void maintenance() {
         maintenanceRuns++;
         long now = System.currentTimeMillis();
-        pyroChains.values().removeIf(chain -> now - chain.lastHitMillis() >= 30000L);
+        pyroChains.values().removeIf(chain -> now - chain.lastHitMillis() >= pyroTimeout());
         int scanEvery = Math.max(1, plugin.getConfig().getInt("integrity.scan-interval-ticks", 40) / 20);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -183,11 +183,11 @@ public final class SpecialItemListener implements Listener {
         long now = System.currentTimeMillis();
         PyroChain previous = pyroChains.get(attacker.getUniqueId());
         int hit = 1;
-        if (previous != null && previous.targetId().equals(target.getUniqueId()) && now - previous.lastHitMillis() < 30000L) {
+        if (previous != null && previous.targetId().equals(target.getUniqueId()) && now - previous.lastHitMillis() < pyroTimeout()) {
             hit = Math.min(3, previous.hitCount() + 1);
         }
         pendingPyro.put(event, new PyroChain(target.getUniqueId(), now, hit));
-        event.setDamage(event.getDamage() * hit);
+        event.setDamage(event.getDamage() * pyroMultiplier(hit));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -208,11 +208,14 @@ public final class SpecialItemListener implements Listener {
         if (next != null) {
             pyroChains.put(attacker.getUniqueId(), next);
             pyroBar(attacker, next.hitCount());
+            if (plugin.getConfig().getBoolean("mechanics.pyro.sound.enabled", true)) attacker.getWorld().playSound(attacker.getLocation(), plugin.getConfig().getString("mechanics.pyro.sound.key", "minecraft:entity.blaze.hurt"), (float)plugin.getConfig().getDouble("mechanics.pyro.sound.volume", 1), (float)plugin.getConfig().getDouble("mechanics.pyro.sound.pitch", 1));
         }
     }
 
+    private long pyroTimeout(){return Math.max(1,plugin.getConfig().getLong("mechanics.pyro.timeout-seconds",30))*1000L;}
+    private double pyroMultiplier(int hit){var values=plugin.getConfig().getDoubleList("mechanics.pyro.damage-multipliers");double value=values.size()==3?values.get(Math.max(0,Math.min(2,hit-1))):new double[]{1,1.5,2}[Math.max(0,Math.min(2,hit-1))];return Double.isFinite(value)?Math.max(0,Math.min(10,value)):1;}
     private void pyroBar(Player player, int hits) {
-        player.sendActionBar(Component.text("PYRO COMBO | " + hits + "/3 | " + hits + "x DAMAGE", NamedTextColor.GOLD));
+        player.sendActionBar(Component.text("PYRO COMBO | " + hits + "/3 | " + pyroMultiplier(hits) + "x DAMAGE", NamedTextColor.GOLD));
     }
 
     private void applyExcalibur(ItemStack weapon, Player attacker, LivingEntity target) {
@@ -237,16 +240,24 @@ public final class SpecialItemListener implements Listener {
         UUID issueId = items.issueId(weapon).orElse(null);
         if (issueId == null) return;
 
-        int hit = lochaberHits.merge(issueId, 1, Integer::sum);
-        if (hit % 5 != 0) return;
+        if (!(target instanceof Player)) return;
+        long now=System.currentTimeMillis();
+        lochaberCooldowns.values().removeIf(t->t<=now);
+        if(lochaberCooldowns.containsKey(attacker.getUniqueId()))return;
+        if(java.util.concurrent.ThreadLocalRandom.current().nextDouble(100)>=plugin.getConfig().getDouble("mechanics.lochaber.chance",15))return;
 
         Vector pull = attacker.getLocation().toVector().subtract(target.getLocation().toVector());
-        if (pull.lengthSquared() < 0.0001D) return;
+        if (pull.lengthSquared() < 0.0001D || pull.length() > plugin.getConfig().getDouble("mechanics.lochaber.maximum-distance",5)) return;
 
         double strength = plugin.getConfig().getDouble("mechanics.lochaber-pull-strength", 1.35D);
         pull.normalize().multiply(strength);
         pull.setY(Math.max(0.25D, pull.getY() + 0.15D));
         target.setVelocity(pull);
+        lochaberCooldowns.put(attacker.getUniqueId(),now+Math.max(1,plugin.getConfig().getLong("mechanics.lochaber.cooldown-seconds",15))*1000L);
+        if(plugin.getConfig().getBoolean("mechanics.lochaber.particles",true)){
+            var from=target.getLocation().add(0,1,0);var delta=attacker.getLocation().add(0,1,0).toVector().subtract(from.toVector());
+            for(int i=0;i<=16;i++)target.getWorld().spawnParticle(org.bukkit.Particle.CRIT,from.clone().add(delta.clone().multiply(i/16.0)),1,0,0,0,0);
+        }
         attacker.sendActionBar(Component.text("Lochaber hooked " + target.getName() + "!", NamedTextColor.GREEN));
     }
 
