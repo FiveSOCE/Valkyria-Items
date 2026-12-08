@@ -212,7 +212,17 @@ public final class SpecialItemListener implements Listener {
                 var at=event.getEntity().getLocation();
                 var sounds=plugin.getConfig().getStringList("mechanics.pyro.sound.keys");
                 if(sounds.isEmpty())sounds=java.util.List.of("minecraft:entity.wither.break_block","minecraft:block.anvil.land");
-                for(String sound:sounds)at.getWorld().playSound(at,sound,(float)plugin.getConfig().getDouble("mechanics.pyro.sound.volume",1),(float)plugin.getConfig().getDouble("mechanics.pyro.sound.pitch",1));
+                float volume=(float)plugin.getConfig().getDouble("mechanics.pyro.sound.volume",1);
+                float pitch=(float)plugin.getConfig().getDouble("mechanics.pyro.sound.pitch",1);
+                if(!Float.isFinite(volume)||volume<=0)volume=1;
+                if(!Float.isFinite(pitch)||pitch<=0)pitch=1;
+                for(String sound:sounds){
+                    if(sound.equalsIgnoreCase("minecraft:entity.wither.break_block")||sound.equalsIgnoreCase("ENTITY_WITHER_BREAK_BLOCK"))
+                        at.getWorld().playSound(at,Sound.ENTITY_WITHER_BREAK_BLOCK,org.bukkit.SoundCategory.PLAYERS,volume,pitch);
+                    else if(sound.equalsIgnoreCase("minecraft:block.anvil.land")||sound.equalsIgnoreCase("BLOCK_ANVIL_LAND"))
+                        at.getWorld().playSound(at,Sound.BLOCK_ANVIL_LAND,org.bukkit.SoundCategory.PLAYERS,volume,pitch);
+                    else at.getWorld().playSound(at,sound,org.bukkit.SoundCategory.PLAYERS,volume,pitch);
+                }
             }
         }
     }
