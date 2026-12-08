@@ -95,7 +95,7 @@ Visible lore can remain clean while MiraItems validates the hidden identity. Mat
 
 ## Vanilla item appearance (v0.1.30)
 
-New items use their default vanilla materials. ValkyriaItems does not assign, enforce, remove or migrate item or armour models. Names, lore, enchantments, abilities, authentication and set bonuses remain intact. Existing items retain their metadata; use newly issued items for a clean test.
+By default, new items use their vanilla materials; an administrator may configure an issuance template as described below. ValkyriaItems does not assign, enforce, remove or migrate item or armour models. Names, lore, enchantments, abilities, authentication and set bonuses remain intact. Existing items retain their metadata; use newly issued items for a clean test.
 
 ## Dynamic Vouchers
 
@@ -157,6 +157,22 @@ This preserves the held item's:
 
 The mechanics overlay remains authenticated, signed and issuance-backed, participates in normal MiraItems cooldown/ability logic, and deliberately does **not** modify the customized carrier item's visuals.
 
+## Custom issuance templates
+
+Use a Nexo or MythicArmors item as the template for future signed ability items without a hard dependency on either plugin.
+
+```text
+/mi item override pyroaxe
+/mi give FiveS_OCE pyroaxe
+/mi item preview pyroaxe
+/mi item list
+/mi item reset pyroaxe
+```
+
+Hold one matching, non-stackable base-material item when saving an override. Applying mechanics beforehand is optional; an already signed carrier must be valid and match the selected definition. Templates preserve the supplied material, item components, display name, lore, enchantments and third-party metadata. Each new issuance receives fresh backing and consumes the normal issuance allowance. Vouchers and containers are excluded. Resetting a template does not reset issuance records or modify existing copies.
+
+Templates persist in `plugins/ValkyriaItems/item-overrides.yml` as serialized item bytes. Back up this file alongside the plugin data. Preview is non-issuing and shows item details in chat. Seasonal-reset preservation has not been separately verified.
+
 ## Kit Voucher Delivery
 
 Modern MiraKits integrations use the direct voucher-delivery path so redeemed kit contents appear immediately in the player's inventory. Older MiraKits builds retain the existing console-command fallback.
@@ -169,6 +185,10 @@ All administration commands require `miraitems.admin`.
 | --- | --- |
 | `/mi <player> <item/reward>` | Issues a signed MiraItem or voucher. |
 | `/mi applyitem <item>` | Applies authenticated MiraItem mechanics to the held item while preserving its presentation. |
+| `/mi item override <item>` | Saves the held item as an issuance template. |
+| `/mi item reset <item>` | Restores the default template without clearing issuance records. |
+| `/mi item preview <item>` | Inspects the template without issuing an item. |
+| `/mi item list` | Lists supported templates and override status. |
 | `/mitem give <item>` | Gives the executing player a newly issued item. |
 | `/mitem give <player> <item>` | Issues to another player. |
 | `/mitem token <repair|rename> <player> [amount]` | Gives supported signed utility tokens. |
