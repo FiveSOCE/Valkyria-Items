@@ -133,21 +133,26 @@ public final class MiraItemService {
 
     public Optional<ItemStack> issue(Player owner, MiraItemDefinition definition) {
         ItemStack template=overrides.get(definition.id());
-        if(template!=null){
-            if(!supportsOverride(definition)||template.getType()!=definition.material()||!validTemplate(template))return Optional.empty();
-            ItemStack result=template.clone();
-            return applyEffects(owner,result,definition)?Optional.of(result):Optional.empty();
-        }
+        if(template!=null&&(!supportsOverride(definition)||template.getType()!=definition.material()||!validTemplate(template)))return Optional.empty();
         if (!registry.active(definition.id())) return Optional.empty();
         String date = LocalDate.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(plugin.getConfig().getString("date-format", "dd/MM/yyyy")));
         Optional<ItemStateStore.IssuedRecord> recordOptional = state.issue(definition, owner, date);
         if (recordOptional.isEmpty()) return Optional.empty();
         ItemStateStore.IssuedRecord record = recordOptional.get();
         try {
-            ItemStack item = new ItemStack(definition.material());
+            ItemStack item = template == null ? new ItemStack(definition.material()) : template.clone();
             ItemMeta meta = item.getItemMeta();
             meta.displayName(Text.component(resolve(definition.displayName(), definition, record.ownerName(), record.date())));
             meta.lore(expectedLore(definition, record.ownerName(), record.date()));
+            if (template != null) {
+                // The template provides presentation/components, not the special item's canonical enchantments.
+                for (var enchant : new java.util.ArrayList<>(meta.getEnchants().keySet())) meta.removeEnchant(enchant);
+                var customData = meta.getPersistentDataContainer();
+                for (var key : new java.util.ArrayList<>(customData.getKeys())) {
+                    if (java.util.Set.of("miraenchantments","valkyriaenchantments","valkyriaenchants").contains(key.getNamespace())
+                            && key.getKey().startsWith("enchant_")) customData.remove(key);
+                }
+            }
             definition.enchants().forEach((enchantment, level) -> meta.addEnchant(enchantment, level, true));
             if (definition.ability(MiraAbility.EMPOWER)) {
                 if (!(meta instanceof MusicInstrumentMeta instrumentMeta)) throw new IllegalStateException("GOAT_HORN did not expose MusicInstrumentMeta");
@@ -161,6 +166,10 @@ public final class MiraItemService {
             pdc.set(issuedDateKey, PersistentDataType.STRING, record.date());
             pdc.set(signatureKey, PersistentDataType.STRING, signature(definition.id(), record.issueId(), record.ownerId(), record.ownerName(), record.date()));
             item.setItemMeta(meta);
+            if (template != null && identify(item,false).isEmpty()) {
+                state.removeIssue(definition.id(), record.issueId());
+                return Optional.empty();
+            }
             return Optional.of(item);
         } catch (RuntimeException error) {
             state.removeIssue(definition.id(), record.issueId());
