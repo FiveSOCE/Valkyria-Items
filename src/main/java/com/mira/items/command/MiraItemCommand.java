@@ -26,7 +26,7 @@ import java.util.UUID;
 
 public final class MiraItemCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = List.of(
-            "give", "applyitem", "token", "disable", "enable", "check", "inspect", "verify", "migrate", "reset", "addlimit", "removelimit", "status", "test", "help"
+            "give", "applyitem", "item", "token", "disable", "enable", "check", "inspect", "verify", "migrate", "reset", "addlimit", "removelimit", "status", "test", "help"
     );
 
     private final MiraItemsPlugin plugin;
@@ -67,6 +67,7 @@ public final class MiraItemCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "give" -> give(sender, args);
             case "applyitem" -> applyItem(sender, args);
+            case "item" -> itemTemplate(sender, args);
             case "token" -> token(sender, args);
             case "disable" -> setEnabled(sender, args, false);
             case "enable" -> setEnabled(sender, args, true);
@@ -82,6 +83,49 @@ public final class MiraItemCommand implements CommandExecutor, TabCompleter {
             default -> help(sender);
         }
         return true;
+    }
+
+    private void itemTemplate(CommandSender sender, String[] args) {
+        if(args.length==2 && args[1].equalsIgnoreCase("list")){
+            send(sender,"&dValkyria item templates:");
+            for(var definition:MiraItemDefinitions.all())if(items.supportsOverride(definition))
+                send(sender,"&7"+definition.id()+" &8- "+(items.overrideTemplate(definition.id()).isPresent()?"&aOVERRIDE":"&fDEFAULT"));
+            return;
+        }
+        if(args.length<3){error(sender,"Usage: /mi item <override|reset|preview> <item> or /mi item list");return;}
+        var definition=resolve(join(args,2)).orElse(null);
+        if(!items.supportsOverride(definition)){error(sender,"Unknown or unsupported ability item.");return;}
+        String action=args[1].toLowerCase(Locale.ROOT);
+        try{
+            switch(action){
+                case "override" -> {
+                    if(!(sender instanceof Player player)){error(sender,"Hold the template in your main hand in-game.");return;}
+                    items.saveOverride(definition,player.getInventory().getItemInMainHand());
+                    success(sender,"Saved template for "+definition.id()+". Future issues will use this appearance and item data.");
+                }
+                case "reset" -> {
+                    if(!items.resetOverride(definition.id())){error(sender,"No override exists for this item.");return;}
+                    success(sender,"Restored default issuance for "+definition.id()+". Existing issued items are unchanged.");
+                }
+                case "preview" -> {
+                    var template=items.overrideTemplate(definition.id());
+                    if(template.isEmpty()){send(sender,"&7Default template: &f"+definition.id()+" / "+definition.material());return;}
+                    var stack=template.get();
+                    send(sender,"&7Override: &f"+definition.id()+" / "+stack.getType()+" | Enchantments: "+stack.getEnchantments());
+                    if(sender instanceof Player player){
+                        // A read-only preview must never grant an unsigned duplicate.
+                        player.sendMessage(net.kyori.adventure.text.Component.text("Template").hoverEvent(stack.asHoverEvent()));
+                    }
+                    return;
+                }
+                default -> {error(sender,"Usage: /mi item <override|reset|preview> <item>");return;}
+            }
+            core.audit().record("MiraItems","ITEM_TEMPLATE_"+action.toUpperCase(Locale.ROOT),
+                sender instanceof Player p?p.getUniqueId():null,sender.getName(),definition.id(),
+                "Item issuance template changed",java.util.Map.of("itemId",definition.id()));
+        }catch(java.io.IOException|IllegalArgumentException ex){
+            error(sender,"Template change failed: "+ex.getMessage());
+        }
     }
 
     private void token(CommandSender sender, String[] args) {
@@ -405,6 +449,7 @@ public final class MiraItemCommand implements CommandExecutor, TabCompleter {
         send(sender, "&f/mi <player> <reward> &8- primary issuance command");
         send(sender, "&7Examples: /mi Steve Rank.Hermes | /mi Steve pyro_axe");
         send(sender, "&7/mi applyitem <item> &8- apply Mira mechanics to the held item without changing its visuals");
+        send(sender, "&7/mi item <override|reset|preview> <item> | /mi item list");
         send(sender, "&8Legacy: /mitem give <player> <item>");
         send(sender, "&7/mitem token <repair|rename> <player> [amount]");
         send(sender, "&7/mitem disable <item> | /mitem enable <item>");
@@ -433,6 +478,11 @@ public final class MiraItemCommand implements CommandExecutor, TabCompleter {
             return matching(rewards, args[1]);
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if(sub.equals("item")) {
+            if(args.length==2)return matching(List.of("override","reset","preview","list"),args[1]);
+            if(args.length==3&&!args[1].equalsIgnoreCase("list"))return matching(effectItemIds(),args[2]);
+            return List.of();
+        }
         if (args.length == 2 && sub.equals("applyitem")) return matching(effectItemIds(), args[1]);
         if (args.length == 2 && sub.equals("token")) return matching(List.of("repair", "rename"), args[1]);
         if (args.length == 3 && sub.equals("token")) {
