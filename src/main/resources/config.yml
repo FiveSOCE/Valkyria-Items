@@ -9,7 +9,7 @@ mechanics:
     timeout-seconds: 30
     sound:
       enabled: true
-      key: minecraft:entity.blaze.hurt
+      keys: [minecraft:entity.wither.break_block, minecraft:block.anvil.land]
       volume: 1.0
       pitch: 1.0
   lochaber:
