@@ -42,6 +42,8 @@ public final class MiraItemService {
     private final NamespacedKey effectOverlayKey;
     private final NamespacedKey effectOverlaySignatureKey;
     private final String secret;
+    private final java.io.File overrideFile;
+    private final java.util.Map<String, ItemStack> overrides = new java.util.HashMap<>();
 
     public MiraItemService(MiraItemsPlugin plugin, ItemStateStore state, CustomItemRegistryService registry) {
         this.plugin = plugin;
@@ -58,9 +60,84 @@ public final class MiraItemService {
         this.effectOverlayKey = new NamespacedKey("miraitems", "effect_overlay");
         this.effectOverlaySignatureKey = new NamespacedKey("miraitems", "effect_overlay_signature");
         this.secret = ensureSecret();
+        this.overrideFile = new java.io.File(plugin.getDataFolder(), "item-overrides.yml");
+        if (overrideFile.exists()) {
+            var data = new org.bukkit.configuration.file.YamlConfiguration();
+            try {
+                data.load(overrideFile);
+                for (String id : data.getKeys(false)) {
+                    ItemStack template = ItemStack.deserializeBytes(java.util.Base64.getDecoder().decode(data.getString(id, "")));
+                    if (!validTemplate(template)) throw new IllegalStateException("Invalid item template: " + id);
+                    overrides.put(id, template);
+                }
+            } catch (Exception ex) {
+                throw new IllegalStateException("Cannot load item-overrides.yml; restore backup before issuing items", ex);
+            }
+        }
+    }
+
+    public boolean supportsOverride(MiraItemDefinition definition) {
+        return definition != null && definition.abilityId() != null
+                && !definition.abilityId().equalsIgnoreCase("NONE")
+                && !definition.abilityId().equalsIgnoreCase("VOUCHER");
+    }
+
+    private boolean validTemplate(ItemStack item) {
+        return item != null && !item.getType().isAir() && item.getAmount() == 1
+                && item.getMaxStackSize() == 1 && !claimed(item)
+                && !(item.getItemMeta() instanceof org.bukkit.inventory.meta.BlockStateMeta)
+                && !(item.getItemMeta() instanceof org.bukkit.inventory.meta.BundleMeta)
+                && item.getItemMeta().getPersistentDataContainer().getKeys().stream()
+                    .noneMatch(k -> k.getNamespace().equals("miraitems") || k.getNamespace().equals("valkyriaitems"));
+    }
+
+    public Optional<ItemStack> overrideTemplate(String id) {
+        return Optional.ofNullable(overrides.get(id)).map(ItemStack::clone);
+    }
+
+    public void saveOverride(MiraItemDefinition definition, ItemStack held) throws java.io.IOException {
+        if (!supportsOverride(definition) || held == null || held.getType().isAir() || held.getAmount()!=1
+                || held.getType()!=definition.material())
+            throw new IllegalArgumentException("Hold one item of the definition's base material; only ability items are supported.");
+        if (claimed(held) && !identify(held,false).map(d->d.id().equals(definition.id())).orElse(false))
+            throw new IllegalArgumentException("The held item has invalid or different ValkyriaItem backing.");
+        ItemStack copy=held.clone();
+        stripBacking(copy);
+        if (!validTemplate(copy)) throw new IllegalArgumentException("Template must be a single non-stackable item without container contents or Valkyria identity.");
+        var next=new java.util.HashMap<>(overrides);
+        next.put(definition.id(),copy);
+        persistOverrides(next);
+    }
+
+    public boolean resetOverride(String id) throws java.io.IOException {
+        if(!overrides.containsKey(id))return false;
+        var next=new java.util.HashMap<>(overrides);
+        next.remove(id);
+        persistOverrides(next);
+        return true;
+    }
+
+    private void persistOverrides(java.util.Map<String,ItemStack> next) throws java.io.IOException {
+        var data=new org.bukkit.configuration.file.YamlConfiguration();
+        next.forEach((id,item)->data.set(id,java.util.Base64.getEncoder().encodeToString(item.serializeAsBytes())));
+        var path=overrideFile.toPath().toAbsolutePath();
+        java.nio.file.Files.createDirectories(path.getParent());
+        var temp=java.nio.file.Files.createTempFile(path.getParent(),"item-overrides-", ".tmp");
+        try {
+            java.nio.file.Files.writeString(temp,data.saveToString());
+            java.nio.file.Files.move(temp,path,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally {java.nio.file.Files.deleteIfExists(temp);}
+        overrides.clear();
+        overrides.putAll(next);
     }
 
     public Optional<ItemStack> issue(Player owner, MiraItemDefinition definition) {
+        ItemStack template=overrides.get(definition.id());
+        if(template!=null){
+            if(!supportsOverride(definition)||template.getType()!=definition.material()||!validTemplate(template))return Optional.empty();
+            ItemStack result=template.clone();
+            return applyEffects(owner,result,definition)?Optional.of(result):Optional.empty();
+        }
         if (!registry.active(definition.id())) return Optional.empty();
         String date = LocalDate.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(plugin.getConfig().getString("date-format", "dd/MM/yyyy")));
         Optional<ItemStateStore.IssuedRecord> recordOptional = state.issue(definition, owner, date);
