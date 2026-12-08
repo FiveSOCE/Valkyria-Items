@@ -9,9 +9,9 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 | Server target | Java | Final JAR name | Download |
 | --- | --- | --- | --- |
 | **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
-| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download modern JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
+| **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download v0.1.30 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
 
-**Build status:** Source `86a4d29` passed [CI run 47955643968](https://github.com/FiveSOCE/Valkyria-Items/actions/runs/47955643968); published asset SHA-256: `6b5484c07759401913a185d4b05b66fa28dbb80334f65c9d3e63c9626fa32332`.
+**Build status:** v0.1.30 passed compatibility and packaging jobs; the published JAR was downloaded and matched against the build. In-game testing remains outstanding.
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
