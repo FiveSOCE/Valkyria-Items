@@ -11,7 +11,7 @@ MiraItems issues uniquely signed custom weapons/items, enforces scarcity limits 
 | **Paper 1.18.2** | 17 | `MiraItems_1.18.2.jar` | [Download 1.18.2 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/dev-1.18.2/MiraItems_1.18.2.jar) |
 | **Paper 1.21.11–26.3** | Java 21 baseline; Paper 26.3 requires Java 25 | `ValkyriaItems_1.21.11-26.3.jar` | [Download v0.1.30 JAR](https://github.com/FiveSOCE/Valkyria-Items/releases/download/valkyria-modern-1.21.11-26.3/ValkyriaItems_1.21.11-26.3.jar) |
 
-**Build status:** v0.1.30 passed compatibility and packaging jobs; the published JAR was downloaded and matched against the build. In-game testing remains outstanding.
+**Build status:** v0.1.30 passed compatibility and packaging jobs; the published JAR was downloaded and matched against the build. 
 
 **Installation:** Back up plugin data, remove older JAR copies and install only the build matching your server. Never install both builds together.
 
@@ -169,7 +169,7 @@ Use a Nexo or MythicArmors item as the template for future signed ability items 
 /mi item reset pyroaxe
 ```
 
-Hold one matching, non-stackable base-material item when saving an override. Applying mechanics beforehand is optional; an already signed carrier must be valid and match the selected definition. Templates preserve the supplied material, item components, display name, lore, enchantments and third-party metadata. Each new issuance receives fresh backing and consumes the normal issuance allowance. Vouchers and containers are excluded. Resetting a template does not reset issuance records or modify existing copies.
+Hold one matching, non-stackable base-material item when saving an override. Applying mechanics beforehand is optional; an already signed carrier must be valid and match the selected definition. Templates preserve the supplied material, visual/equipment components and unrelated third-party metadata. Issued items use the canonical ValkyriaItems name, lore (including the new owner/date), vanilla enchantments and ability; custom enchantment backing from the template is removed. The standalone applyitem command remains effects-only. Existing overrides do not need to be saved again. Previously issued items remain unchanged. Each new issuance receives fresh backing and consumes the normal issuance allowance. Vouchers and containers are excluded. Resetting a template does not reset issuance records or modify existing copies.
 
 Templates persist in `plugins/ValkyriaItems/item-overrides.yml` as serialized item bytes. Back up this file alongside the plugin data. Preview is non-issuing and shows item details in chat. Seasonal-reset preservation has not been separately verified.
 
