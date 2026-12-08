@@ -208,7 +208,12 @@ public final class SpecialItemListener implements Listener {
         if (next != null) {
             pyroChains.put(attacker.getUniqueId(), next);
             pyroBar(attacker, next.hitCount());
-            if (plugin.getConfig().getBoolean("mechanics.pyro.sound.enabled", true)) attacker.getWorld().playSound(attacker.getLocation(), plugin.getConfig().getString("mechanics.pyro.sound.key", "minecraft:entity.blaze.hurt"), (float)plugin.getConfig().getDouble("mechanics.pyro.sound.volume", 1), (float)plugin.getConfig().getDouble("mechanics.pyro.sound.pitch", 1));
+            if (next.hitCount() >= 2 && plugin.getConfig().getBoolean("mechanics.pyro.sound.enabled", true)) {
+                var at=event.getEntity().getLocation();
+                var sounds=plugin.getConfig().getStringList("mechanics.pyro.sound.keys");
+                if(sounds.isEmpty())sounds=java.util.List.of("minecraft:entity.wither.break_block","minecraft:block.anvil.land");
+                for(String sound:sounds)at.getWorld().playSound(at,sound,(float)plugin.getConfig().getDouble("mechanics.pyro.sound.volume",1),(float)plugin.getConfig().getDouble("mechanics.pyro.sound.pitch",1));
+            }
         }
     }
 
