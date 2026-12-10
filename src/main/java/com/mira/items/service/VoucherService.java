@@ -36,7 +36,7 @@ import java.nio.file.Files;
 import java.util.*;
 
 public final class VoucherService implements Listener {
-    private enum Type { RANK, JELLYLEGS, HOME, KIT, FLY, TAG, AIRDROP, PINATA }
+    private enum Type { RANK, JELLYLEGS, HOME, KIT, FLY, TAG, CUSTOM_TAG, AIRDROP, PINATA }
     private record Spec(Type type, String value, int tier) {}
 
     private final MiraItemsPlugin plugin;
@@ -74,6 +74,9 @@ public final class VoucherService implements Listener {
     }
 
     private void registerStatic() {
+        register("voucher_custom_tag", "&d&lCustom Tag Voucher", Material.NAME_TAG,
+                List.of("&7Create your own permanent chat tag.", "&7Right-click to customise colours and text.", "&eSingle-use voucher"),
+                new Spec(Type.CUSTOM_TAG, "", 0), List.of("CustomTag", "custom_tag_voucher"));
         register("voucher_jellylegs", "&a&lJelly Legs Voucher", Material.PAPER,
                 voucherLore("/jellylegs"),
                 new Spec(Type.JELLYLEGS, "", 0), List.of("jellylegs_voucher"));
@@ -150,7 +153,7 @@ public final class VoucherService implements Listener {
 
         for (String rawId : root.getKeys(false)) {
             ConfigurationSection section = root.getConfigurationSection(rawId);
-            if (section == null || !section.getBoolean("enabled", true)) continue;
+            if (section == null || !section.getBoolean("enabled", true) || section.contains("custom-owner") || rawId.startsWith("custom_")) continue;
             boolean defaultUnlocked = section.getBoolean("default-unlocked", false);
             if (defaultUnlocked) continue;
             String permission = section.getString("permission", "").trim();
@@ -188,6 +191,11 @@ public final class VoucherService implements Listener {
             return;
         }
 
+        if (spec.type() == Type.CUSTOM_TAG) {
+            beginCustomTag(player, held, event.getHand());
+            return;
+        }
+
         Redemption result = redeem(player, spec);
         if (!result.success()) {
             fail(player, result.message());
@@ -196,6 +204,45 @@ public final class VoucherService implements Listener {
 
         consume(player, held, event.getHand());
         player.sendMessage(Component.text(result.message(), NamedTextColor.GREEN));
+    }
+
+    private void beginCustomTag(Player player, ItemStack held, EquipmentSlot hand) {
+        if (held.getAmount() != 1 || items.isEffectOverlay(held)) { fail(player,"Use one original Custom Tag Voucher."); return; }
+        UUID issue = items.issueId(held).orElse(null);
+        if (issue == null) { fail(player,"Invalid voucher."); return; }
+        Plugin tags = Bukkit.getPluginManager().getPlugin("ValkyriaTags");
+        if (tags == null) tags = Bukkit.getPluginManager().getPlugin("MiraTags");
+        if (tags == null || !tags.isEnabled()) { fail(player,"Custom tag creation is unavailable."); return; }
+        int originalSlot = player.getInventory().getHeldItemSlot();
+        java.util.function.Supplier<ItemStack> current = () -> hand == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand() : player.getInventory().getItem(originalSlot);
+        java.util.function.BooleanSupplier valid = () -> {
+            if (!plugin.isEnabled() || !player.isOnline() || !state.enabled("voucher_custom_tag")) return false;
+            ItemStack item = current.get();
+            return item != null && item.getAmount() == 1 && !items.isEffectOverlay(item)
+                    && items.identify(item, false).map(x -> x.id().equals("voucher_custom_tag")).orElse(false)
+                    && items.issueIdNonMutating(item).filter(issue::equals).isPresent();
+        };
+        java.util.function.BooleanSupplier consume = () -> {
+            if (!valid.getAsBoolean()) return false;
+            if (!state.consumeCustomTagIssue(issue)) return false;
+            if (hand == EquipmentSlot.OFF_HAND) player.getInventory().setItemInOffHand(null);
+            else player.getInventory().setItem(originalSlot, null);
+            player.updateInventory();
+            return true;
+        };
+        final Plugin target = tags;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!valid.getAsBoolean() || !target.isEnabled()) return;
+            try {
+                target.getClass().getMethod("beginCustomTag", Player.class, UUID.class,
+                        java.util.function.BooleanSupplier.class, java.util.function.BooleanSupplier.class)
+                        .invoke(target, player, issue, valid, consume);
+            } catch (ReflectiveOperationException ex) {
+                fail(player,"Custom tag creator unavailable. Your voucher was not consumed.");
+                plugin.getLogger().warning("Custom tag integration: " + ex.getMessage());
+            }
+        });
     }
 
     private Redemption redeem(Player player, Spec spec) {
@@ -209,6 +256,7 @@ public final class VoucherService implements Listener {
             case FLY -> grantPermission(player, commandPermission("fly",
                     plugin.getConfig().getString("vouchers.permissions.fly", "essentials.fly")),
                     "Permanent /fly unlocked.");
+            case CUSTOM_TAG -> Redemption.fail("Use the custom tag creator.");
             case TAG -> grantPermission(player, spec.value(), "Tag unlocked permanently.");
             case AIRDROP -> redeemAirdrop(player);
             case PINATA -> redeemPinata(player);

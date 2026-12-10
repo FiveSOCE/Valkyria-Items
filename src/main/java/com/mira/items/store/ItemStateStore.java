@@ -108,6 +108,27 @@ public final class ItemStateStore {
         return records;
     }
 
+    public synchronized boolean consumeCustomTagIssue(UUID issue) {
+        String path = issuedPath("voucher_custom_tag", issue);
+        if (!data.contains(path)) return false;
+        var section = data.getConfigurationSection(path);
+        if (section == null) return false;
+        var snapshot = new java.util.LinkedHashMap<>(section.getValues(false));
+        data.set(path, null);
+        try {
+            java.nio.file.Path temp = java.nio.file.Files.createTempFile(file.toPath().getParent(), "state-", ".tmp");
+            try {
+                data.save(temp.toFile());
+                java.nio.file.Files.move(temp,file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally { java.nio.file.Files.deleteIfExists(temp); }
+            return true;
+        } catch (IOException ex) {
+            data.createSection(path, snapshot);
+            plugin.getLogger().severe("Could not persist custom tag voucher consumption: " + ex.getMessage());
+            return false;
+        }
+    }
+
     public synchronized boolean removeIssue(String itemId, UUID issueId) {
         String path = issuedPath(itemId, issueId);
         if (!data.contains(path)) return false;

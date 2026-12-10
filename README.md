@@ -219,3 +219,6 @@ Player-context placeholders include:
 %miraitems_held_event%
 %miraitems_held_event_remaining%
 ```
+
+## Custom Tag Voucher
+Issue with `/mi <player> CustomTag` (internal ID `voucher_custom_tag`). Requires matching ValkyriaTags. Right-click to open the creator; the original signed voucher remains until the custom tag definition and direct permission have been saved. Successful redemption invalidates the issue ID and consumes the physical item. Personal tags are excluded from ordinary tag voucher discovery. Preserve Items state.yml and Tags tags.yml across seasons.
