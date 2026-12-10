@@ -32,6 +32,15 @@ public final class MiraItemsApiImpl implements MiraItemsApi {
     }
 
     @Override public Collection<MiraItemInfo> items() { return MiraItemDefinitions.all().stream().map(this::info).toList(); }
+    @Override public boolean validTwilightReward(String id){
+        return MiraItemDefinitions.find(id).filter(d->registry.active(d.id())&&state.enabled(d.id())&&state.canIssue(d.id())
+            && !d.abilityId().equalsIgnoreCase("VOUCHER")
+            && (d.material().name().matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS|SWORD|AXE|PICKAXE|SHOVEL|HOE)")||d.material().name().equals("BOW")||d.material().name().equals("CROSSBOW"))).isPresent();
+    }
+    @Override public Optional<ItemStack> issueTwilightReward(Player player,String id){
+        if(!org.bukkit.Bukkit.isPrimaryThread()||!validTwilightReward(id))return Optional.empty();
+        return items.issue(player,MiraItemDefinitions.find(id).orElseThrow());
+    }
     @Override public Optional<MiraItemInfo> item(String idOrAlias) { return MiraItemDefinitions.find(idOrAlias).map(this::info); }
     @Override public Optional<String> identify(ItemStack item) { return items.identify(item).map(MiraItemDefinition::id); }
     @Override public boolean isSpecial(ItemStack item) { return identify(item).isPresent(); }

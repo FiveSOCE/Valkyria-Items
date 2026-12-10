@@ -13,6 +13,8 @@ public interface MiraItemsApi {
     Optional<String> identify(ItemStack item);
     boolean isSpecial(ItemStack item);
     boolean give(Player player, String idOrAlias);
+    default boolean validTwilightReward(String id){return false;}
+    default Optional<ItemStack> issueTwilightReward(Player player,String id){return Optional.empty();}
     boolean register(MiraItemRegistration registration);
     boolean registerEvent(MiraItemRegistration registration, Instant expiresAt);
     boolean registerEvent(MiraItemRegistration registration, String eventId, Instant startsAt, Instant expiresAt);
