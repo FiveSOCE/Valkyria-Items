@@ -31,6 +31,7 @@ public class MiraItemsPlugin extends JavaPlugin {
     private VoucherService vouchers;
     private DarkRiderSetService darkRider;
     private BukkitTask maintenanceTask;
+    private com.mira.items.listener.TwilightToolListener twilightTools;
 
     @Override
     public void onEnable() {
@@ -51,7 +52,7 @@ public class MiraItemsPlugin extends JavaPlugin {
 
         SpecialItemListener listener = new SpecialItemListener(this, core, items, state, abilities);
         getServer().getPluginManager().registerEvents(listener, this);
-        var twilightTools=new com.mira.items.listener.TwilightToolListener(this,items);
+        twilightTools=new com.mira.items.listener.TwilightToolListener(this,items);
         getServer().getPluginManager().registerEvents(twilightTools,this);
         getServer().getPluginManager().registerEvents(utilityTokens, this);
         // Runs before the generic voucher service and uses MiraKits' direct delivery path.
@@ -96,6 +97,7 @@ public class MiraItemsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (maintenanceTask != null) maintenanceTask.cancel();
+        if(twilightTools!=null)twilightTools.shutdown();
         if (core != null) {
             if (api != null) core.services().unregister(MiraItemsApi.class, api);
             core.modules().unregister(this);
