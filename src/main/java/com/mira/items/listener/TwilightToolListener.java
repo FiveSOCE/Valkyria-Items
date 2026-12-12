@@ -50,7 +50,46 @@ public final class TwilightToolListener implements Listener {
     public void prepareGrindstone(PrepareGrindstoneEvent e){if(marked(e.getInventory().getItem(0))||marked(e.getInventory().getItem(1)))e.setResult(null);}
     @EventHandler(priority=EventPriority.HIGHEST)
     public void prepareSmithing(PrepareSmithingEvent e){for(ItemStack item:e.getInventory().getContents())if(marked(item)){e.setResult(null);return;}}
+    private final Map<UUID,Long> barbarianUntil=new HashMap<>();
+    private final Map<UUID,Long> stunnedUntil=new HashMap<>();
+    private boolean roll(int level,int... chances){return level>0&&ThreadLocalRandom.current().nextInt(100)<chances[Math.min(level,chances.length)-1];}
+    private boolean proc(Player p,String rune,int level,int seconds,int... chances){
+        String key="miraitems:twilight:"+rune;
+        if(level<=0||plugin.core().cooldowns().active(p.getUniqueId(),key)||!roll(level,chances))return false;
+        plugin.core().cooldowns().start(p.getUniqueId(),key,java.time.Duration.ofSeconds(seconds));return true;
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void combat(EntityDamageByEntityEvent e){
+        if(!(e.getDamager() instanceof Player p)||!(e.getEntity() instanceof Player)||e.getFinalDamage()<=0)return;
+        var held=p.getInventory().getItemInMainHand();
+        int level=items.twilightLevel(held,"Barbarian");long now=System.currentTimeMillis();
+        if(level>0){
+            if(proc(p,"barbarian",level,30,3,5,7))barbarianUntil.put(p.getUniqueId(),now+3000);
+            if(barbarianUntil.getOrDefault(p.getUniqueId(),0L)>now)e.setDamage(e.getDamage()*1.5);
+        }
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void confirmedHit(EntityDamageByEntityEvent e){
+        if(!(e.getDamager() instanceof Player p)||!(e.getEntity() instanceof Player target)||e.getFinalDamage()<=0)return;
+        var held=p.getInventory().getItemInMainHand();
+        if(proc(p,"grave_robber",items.twilightLevel(held,"Grave Robber"),90,10,15,20)){
+            stunnedUntil.put(target.getUniqueId(),System.currentTimeMillis()+2000);
+            target.setVelocity(new org.bukkit.util.Vector());
+        }
+        if(proc(p,"reapers_throw",items.twilightLevel(held,"Reaper's Throw"),30,10,15,20)){
+            var direction=target.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
+            if(direction.lengthSquared()>0.0001){var velocity=direction.normalize().multiply(2.5).setY(.45);Bukkit.getScheduler().runTask(plugin,()->{if(target.isOnline()&&!target.isDead())target.setVelocity(velocity);});}
+        }
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void stunMovement(PlayerMoveEvent e){
+        if(e instanceof PlayerTeleportEvent||e.getTo()==null||stunnedUntil.getOrDefault(e.getPlayer().getUniqueId(),0L)<=System.currentTimeMillis())return;
+        if(e.getFrom().distanceSquared(e.getTo())>0){var to=e.getFrom().clone();to.setYaw(e.getTo().getYaw());to.setPitch(e.getTo().getPitch());e.setTo(to);}
+    }
+    @EventHandler public void clearDeath(org.bukkit.event.entity.PlayerDeathEvent e){stunnedUntil.remove(e.getEntity().getUniqueId());barbarianUntil.remove(e.getEntity().getUniqueId());}
+    @EventHandler public void clearQuit(PlayerQuitEvent e){stunnedUntil.remove(e.getPlayer().getUniqueId());barbarianUntil.remove(e.getPlayer().getUniqueId());}
     public void maintenance(){
+        long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);
         for(Player p:Bukkit.getOnlinePlayers()){
             ItemStack held=p.getInventory().getItemInMainHand();
             if(!marked(held))continue;
