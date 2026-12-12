@@ -141,6 +141,7 @@ public final class MiraItemService {
         "twilight_shovel",List.of("Excavation","Devastation","Runed Sand","Pulverise","Spartan's Spear"),
         "twilight_hoe",List.of("Bountiful Harvest","Renewal","Cultivate","Fertilisation","Reaper's Throw"),
         "twilight_fishing_rod",List.of("Deep Sea","Double Catch","Salvager","Lost Treasure","Venomous Hook"));
+    public List<String> twilightPool(String id){return POOLS.getOrDefault(id,List.of());}
     private String twilightSignature(String id,String issue,String roll,long expiry){
         try{
             var mac=javax.crypto.Mac.getInstance("HmacSHA256");
@@ -243,6 +244,7 @@ public final class MiraItemService {
      * The overlay still receives a normal issuance record and a second mode-specific signature.
      */
     public boolean applyEffects(Player owner, ItemStack target, MiraItemDefinition definition) {
+        if (twilight(definition)) return false;
         if (owner == null || target == null || target.getType().isAir() || definition == null) return false;
         if (target.getAmount() != 1 || claimed(target)) return false;
         if (!registry.active(definition.id()) || !state.enabled(definition.id()) || !state.canIssue(definition.id())) return false;
@@ -338,6 +340,7 @@ public final class MiraItemService {
                     && storedSignature.equals(signature(itemId, issueId, ownerId, ownerName, date));
         }
 
+        if (valid && overlay && twilight(definition)) valid=false;
         if (valid && overlay) {
             valid = overlaySignature.equals(effectOverlaySignature(itemId, issueId, ownerId, ownerName, date));
         }
