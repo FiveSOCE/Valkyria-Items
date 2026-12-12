@@ -135,8 +135,8 @@ public final class TwilightToolListener implements Listener {
         Material material=e.getBlockState().getType();
         boolean grown=e.getBlockState().getBlockData() instanceof org.bukkit.block.data.Ageable age&&age.getAge()==age.getMaximumAge();
         int multiplier=1;
-        if(ore(material)&&roll(items.twilightLevel(held,"Prospector"),10,20,30))multiplier=2;
-        if(log(material)&&roll(items.twilightLevel(held,"Timber Fortune"),15,30,45))multiplier=3;
+        if(ore(material)&&!placed(e.getBlock())&&roll(items.twilightLevel(held,"Prospector"),10,20,30))multiplier=2;
+        if(log(material)&&!placed(e.getBlock())&&roll(items.twilightLevel(held,"Timber Fortune"),15,30,45))multiplier=3;
         if(grown&&Set.of(Material.WHEAT,Material.CARROTS,Material.POTATOES,Material.BEETROOTS,Material.NETHER_WART).contains(material)&&roll(items.twilightLevel(held,"Bountiful Harvest"),15,30,45))multiplier=3;
         var extras=new ArrayList<ItemStack>();
         if(multiplier>1)for(var entity:e.getItems()){
@@ -146,6 +146,10 @@ public final class TwilightToolListener implements Listener {
             while(remaining>0){var copy=base.clone();int n=Math.min(remaining,copy.getMaxStackSize());copy.setAmount(n);extras.add(copy);remaining-=n;}
         }
         if((material==Material.SAND||material==Material.RED_SAND||material==Material.GRAVEL)&&roll(items.twilightLevel(held,"Pulverise"),10,20,30))extras.add(new ItemStack(material==Material.GRAVEL?Material.FLINT:Material.GLASS));
+        if(log(material)&&!placed(e.getBlock())&&roll(items.twilightLevel(held,"Industrialisation"),5,10,15)){
+            String name=material.name().replace("STRIPPED_","").replace("_LOG","").replace("_WOOD","").replace("_STEM","").replace("_HYPHAE","")+"_PLANKS";
+            Material plank=Material.matchMaterial(name);if(plank!=null)extras.add(new ItemStack(plank,64));
+        }
         if(!extras.isEmpty()){var at=e.getBlock().getLocation().add(.5,.5,.5);Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled())for(var extra:extras)at.getWorld().dropItemNaturally(at,extra);});}
     }
     private final Set<UUID> extraBreaking=new HashSet<>();
@@ -172,6 +176,71 @@ public final class TwilightToolListener implements Listener {
                     var block=loc.getBlock();if(!shovelBlock(block.getType())||block.getState() instanceof org.bukkit.block.TileState||!canBuild(p,loc))continue;
                     p.breakBlock(block);
                 }
+            }finally{extraBreaking.remove(p.getUniqueId());}
+        });
+    }
+    private final NamespacedKey placedKey=new NamespacedKey("miraitems","twilight_placed");
+    private int blockIndex(org.bukkit.block.Block b){return ((b.getY()-b.getWorld().getMinHeight())<<8)|((b.getX()&15)<<4)|(b.getZ()&15);}
+    private boolean trackedMaterial(Material m){return log(m)||ore(m)||m==Material.SAND||m==Material.RED_SAND||m==Material.GRAVEL||m==Material.STONE||m==Material.DEEPSLATE;}
+    private boolean placed(org.bukkit.block.Block b){
+        int[] values=b.getChunk().getPersistentDataContainer().get(placedKey,PersistentDataType.INTEGER_ARRAY);
+        return values!=null&&java.util.Arrays.binarySearch(values,blockIndex(b))>=0;
+    }
+    private void markPlaced(org.bukkit.block.Block b){
+        var data=b.getChunk().getPersistentDataContainer();int[] values=data.get(placedKey,PersistentDataType.INTEGER_ARRAY);int key=blockIndex(b);
+        if(values==null)values=new int[0];if(java.util.Arrays.binarySearch(values,key)>=0)return;
+        int[] next=java.util.Arrays.copyOf(values,values.length+1);next[values.length]=key;java.util.Arrays.sort(next);data.set(placedKey,PersistentDataType.INTEGER_ARRAY,next);
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void trackPlacement(BlockPlaceEvent e){if(trackedMaterial(e.getBlockPlaced().getType()))markPlaced(e.getBlockPlaced());}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void pistonExtend(BlockPistonExtendEvent e){for(var b:e.getBlocks())if(trackedMaterial(b.getType()))markPlaced(b.getRelative(e.getDirection()));}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void pistonRetract(BlockPistonRetractEvent e){for(var b:e.getBlocks())if(trackedMaterial(b.getType()))markPlaced(b.getRelative(e.getDirection()));}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void fallingBlock(org.bukkit.event.entity.EntityChangeBlockEvent e){if(e.getEntity() instanceof org.bukkit.entity.FallingBlock&&trackedMaterial(e.getTo()))markPlaced(e.getBlock());}
+    private boolean naturalTree(org.bukkit.block.Block root){
+        if(!log(root.getType())||placed(root))return false;
+        for(int y=0;y<=8;y++){
+            var b=root.getRelative(0,y,0);
+            if(b.getY()>=root.getWorld().getMaxHeight())break;
+            for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){
+                var at=b.getRelative(x,0,z);
+                if(at.getWorld().isChunkLoaded(at.getX()>>4,at.getZ()>>4)&&Tag.LEAVES.isTagged(at.getType())&&at.getBlockData() instanceof org.bukkit.block.data.type.Leaves leaves&&!leaves.isPersistent())return true;
+            }
+        }
+        return false;
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void treeHarvest(BlockBreakEvent e){
+        Player p=e.getPlayer();var root=e.getBlock();
+        if(extraBreaking.contains(p.getUniqueId())||!e.isDropItems()||p.getGameMode()!=GameMode.SURVIVAL)return;
+        ItemStack tool=p.getInventory().getItemInMainHand();
+        if(items.twilightExpiry(tool)<=System.currentTimeMillis()||!naturalTree(root))return;
+        int level=items.twilightLevel(tool,"Deforestation");
+        if(!roll(level,50,75,100))return;
+        var issue=items.issueIdNonMutating(tool).orElse(null);if(issue==null)return;
+        var origin=root.getLocation();Material species=root.getType();
+        var queue=new ArrayDeque<org.bukkit.block.Block>();var seen=new HashSet<Location>();var logs=new ArrayList<Location>();var leaves=new LinkedHashSet<Location>();queue.add(root);
+        while(!queue.isEmpty()&&seen.size()<2048&&logs.size()<128){
+            var b=queue.remove();var at=b.getLocation();
+            if(!seen.add(at)||at.distanceSquared(origin)>256||!b.getWorld().isChunkLoaded(b.getX()>>4,b.getZ()>>4)||b.getType()!=species||placed(b))continue;
+            logs.add(at);
+            for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++)if(x!=0||y!=0||z!=0){
+                var adjacent=b.getRelative(x,y,z);
+                if(adjacent.getY()>=b.getWorld().getMinHeight()&&adjacent.getY()<b.getWorld().getMaxHeight())queue.add(adjacent);
+            }
+            for(int x=-2;x<=2;x++)for(int y=-1;y<=2;y++)for(int z=-2;z<=2;z++){
+                var leaf=b.getRelative(x,y,z);
+                if(leaves.size()<256&&leaf.getWorld().isChunkLoaded(leaf.getX()>>4,leaf.getZ()>>4)&&leaf.getBlockData() instanceof org.bukkit.block.data.type.Leaves data&&!data.isPersistent())leaves.add(leaf.getLocation());
+            }
+        }
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||p.getGameMode()!=GameMode.SURVIVAL||!p.getWorld().equals(origin.getWorld())||p.getLocation().distanceSquared(origin)>64||!items.issueIdNonMutating(p.getInventory().getItemInMainHand()).filter(issue::equals).isPresent()||items.twilightExpiry(p.getInventory().getItemInMainHand())<=System.currentTimeMillis())return;
+            extraBreaking.add(p.getUniqueId());
+            try{
+                for(var at:logs)if(at.getWorld().isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4)&&at.getBlock().getType()==species&&!placed(at.getBlock())&&canBuild(p,at))p.breakBlock(at.getBlock());
+                for(var at:leaves)if(at.getWorld().isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4)&&at.getBlock().getBlockData() instanceof org.bukkit.block.data.type.Leaves data&&!data.isPersistent()&&canBuild(p,at))p.breakBlock(at.getBlock());
             }finally{extraBreaking.remove(p.getUniqueId());}
         });
     }
