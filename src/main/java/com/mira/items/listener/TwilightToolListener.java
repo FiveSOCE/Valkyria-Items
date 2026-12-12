@@ -88,9 +88,35 @@ public final class TwilightToolListener implements Listener {
     }
     @EventHandler public void clearDeath(org.bukkit.event.entity.PlayerDeathEvent e){stunnedUntil.remove(e.getEntity().getUniqueId());barbarianUntil.remove(e.getEntity().getUniqueId());}
     @EventHandler public void clearQuit(PlayerQuitEvent e){stunnedUntil.remove(e.getPlayer().getUniqueId());barbarianUntil.remove(e.getPlayer().getUniqueId());}
+    private final NamespacedKey reachKey=new NamespacedKey("miraitems","twilight_spear");
+    private void reach(Player p){
+        var attribute=p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE);
+        if(attribute==null)return;
+        int level=p.getGameMode()==GameMode.SURVIVAL?items.twilightLevel(p.getInventory().getItemInMainHand(),"Spartan's Spear"):0;
+        double bonus=level==0?0:new double[]{.3,.7,1}[level-1];
+        var existing=attribute.getModifiers().stream().filter(m->m.getKey().equals(reachKey)).findFirst().orElse(null);
+        if(existing!=null&&existing.getAmount()==bonus&&bonus>0)return;
+        if(existing!=null)attribute.removeModifier(existing);
+        if(bonus>0)attribute.addModifier(new org.bukkit.attribute.AttributeModifier(reachKey,bonus,org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
+    }
+    @EventHandler public void held(PlayerItemHeldEvent e){Bukkit.getScheduler().runTask(plugin,()->reach(e.getPlayer()));}
+    @EventHandler public void swap(PlayerSwapHandItemsEvent e){Bukkit.getScheduler().runTask(plugin,()->reach(e.getPlayer()));}
+    @EventHandler public void join(PlayerJoinEvent e){reach(e.getPlayer());}
+    public void shutdown(){for(Player p:Bukkit.getOnlinePlayers()){var a=p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE);if(a!=null)for(var m:a.getModifiers())if(m.getKey().equals(reachKey))a.removeModifier(m);}}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void fishingRewards(PlayerFishEvent e){
+        if(e.getState()!=PlayerFishEvent.State.CAUGHT_FISH||!(e.getCaught() instanceof org.bukkit.entity.Item caught))return;
+        Player p=e.getPlayer();ItemStack rod=p.getInventory().getItemInMainHand();
+        if(rod.getType()!=Material.FISHING_ROD)rod=p.getInventory().getItemInOffHand();
+        if(roll(items.twilightLevel(rod,"Double Catch"),10,20,30)){
+            ItemStack extra=caught.getItemStack().clone();
+            p.getWorld().dropItem(caught.getLocation(),extra);
+        }
+    }
     public void maintenance(){
         long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);
         for(Player p:Bukkit.getOnlinePlayers()){
+            reach(p);
             ItemStack held=p.getInventory().getItemInMainHand();
             if(!marked(held))continue;
             long end=items.twilightExpiry(held),seconds=Math.max(0,(end-System.currentTimeMillis())/1000);
