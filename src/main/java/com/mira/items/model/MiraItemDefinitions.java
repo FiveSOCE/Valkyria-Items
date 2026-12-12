@@ -15,6 +15,13 @@ public final class MiraItemDefinitions {
     private static final Map<String, MiraItemDefinition> BY_ALIAS = new LinkedHashMap<>();
 
     static {
+        for (String tool : List.of("pickaxe","axe","shovel","hoe","fishing_rod")) {
+            String name=java.util.Arrays.stream(tool.split("_")).map(w->Character.toUpperCase(w.charAt(0))+w.substring(1)).collect(java.util.stream.Collectors.joining(" "));
+            Material material=tool.equals("fishing_rod")?Material.FISHING_ROD:Material.valueOf("NETHERITE_"+tool.toUpperCase(Locale.ROOT));
+            Map<Enchantment,Integer> enchants=tool.equals("fishing_rod")?Map.of(Enchantment.LURE,5,Enchantment.LUCK_OF_THE_SEA,5):Map.of(Enchantment.EFFICIENCY,7);
+            register(new MiraItemDefinition("twilight_"+tool,"&5&lTwilight "+name,List.of("twilight_"+tool),List.of("&5&l✦ TWILIGHT COLLECTION"),material,enchants,-1,"TWILIGHT_TOOL"));
+        }
+
         register(new MiraItemDefinition("pyro_axe", "&4Pyro Axe", List.of("pyro", "pyroaxe", "pyro_axe"),
                 List.of("&4Run For The Hills", "&f"), Material.NETHERITE_AXE,
                 Map.of(Enchantment.SHARPNESS, 5, Enchantment.FIRE_ASPECT, 2), -1, MiraAbility.PYRO.name()));
