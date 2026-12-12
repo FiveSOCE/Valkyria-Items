@@ -51,6 +51,8 @@ public class MiraItemsPlugin extends JavaPlugin {
 
         SpecialItemListener listener = new SpecialItemListener(this, core, items, state, abilities);
         getServer().getPluginManager().registerEvents(listener, this);
+        var twilightTools=new com.mira.items.listener.TwilightToolListener(this,items);
+        getServer().getPluginManager().registerEvents(twilightTools,this);
         getServer().getPluginManager().registerEvents(utilityTokens, this);
         // Runs before the generic voucher service and uses MiraKits' direct delivery path.
         // Older MiraKits builds fall through to the existing console-command voucher path.
@@ -76,6 +78,7 @@ public class MiraItemsPlugin extends JavaPlugin {
             registry.cleanupExpired();
             listener.maintenance();
             darkRider.maintenance();
+            twilightTools.maintenance();
         }, 20L, 20L);
 
         core.modules().setHealth(this, ModuleHealth.HEALTHY,
