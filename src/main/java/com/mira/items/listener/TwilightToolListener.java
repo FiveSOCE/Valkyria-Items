@@ -113,6 +113,41 @@ public final class TwilightToolListener implements Listener {
             p.getWorld().dropItem(caught.getLocation(),extra);
         }
     }
+    private boolean ore(Material m){return m.name().endsWith("_ORE")||m==Material.ANCIENT_DEBRIS;}
+    private boolean log(Material m){return org.bukkit.Tag.LOGS.isTagged(m);}
+    private boolean mature(org.bukkit.block.Block b){return b.getBlockData() instanceof org.bukkit.block.data.Ageable age&&age.getAge()==age.getMaximumAge()&&Set.of(Material.WHEAT,Material.CARROTS,Material.POTATOES,Material.BEETROOTS,Material.NETHER_WART).contains(b.getType());}
+    private record Harvest(Material material,boolean mature,UUID issue){}
+    private final Map<BlockBreakEvent,Harvest> harvests=new WeakHashMap<>();
+    private boolean canBuild(Player p,Location at){
+        try{
+            var factions=Bukkit.getPluginManager().getPlugin("ValkyriaFactions");
+            if(factions==null||!factions.isEnabled())return false;
+            Class<?> type=Class.forName("com.mira.factions.api.MiraFactionsApi",true,factions.getClass().getClassLoader());
+            var service=plugin.core().services().get(type);
+            return service.isPresent()&&Boolean.TRUE.equals(type.getMethod("canBuild",Player.class,Location.class).invoke(service.get(),p,at));
+        }catch(ReflectiveOperationException|RuntimeException ex){return false;}
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void bonusDrops(BlockDropItemEvent e){
+        Player p=e.getPlayer();if(p.getGameMode()!=GameMode.SURVIVAL)return;
+        var held=p.getInventory().getItemInMainHand();
+        if(items.twilightExpiry(held)<=System.currentTimeMillis())return;
+        Material material=e.getBlockState().getType();
+        boolean grown=e.getBlockState().getBlockData() instanceof org.bukkit.block.data.Ageable age&&age.getAge()==age.getMaximumAge();
+        int multiplier=1;
+        if(ore(material)&&roll(items.twilightLevel(held,"Prospector"),10,20,30))multiplier=2;
+        if(log(material)&&roll(items.twilightLevel(held,"Timber Fortune"),15,30,45))multiplier=3;
+        if(grown&&Set.of(Material.WHEAT,Material.CARROTS,Material.POTATOES,Material.BEETROOTS,Material.NETHER_WART).contains(material)&&roll(items.twilightLevel(held,"Bountiful Harvest"),15,30,45))multiplier=3;
+        var extras=new ArrayList<ItemStack>();
+        if(multiplier>1)for(var entity:e.getItems()){
+            var base=entity.getItemStack();
+            if(base.hasItemMeta())continue;
+            int remaining=base.getAmount()*(multiplier-1);
+            while(remaining>0){var copy=base.clone();int n=Math.min(remaining,copy.getMaxStackSize());copy.setAmount(n);extras.add(copy);remaining-=n;}
+        }
+        if((material==Material.SAND||material==Material.RED_SAND||material==Material.GRAVEL)&&roll(items.twilightLevel(held,"Pulverise"),10,20,30))extras.add(new ItemStack(material==Material.GRAVEL?Material.FLINT:Material.GLASS));
+        if(!extras.isEmpty()){var at=e.getBlock().getLocation().add(.5,.5,.5);Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled())for(var extra:extras)at.getWorld().dropItemNaturally(at,extra);});}
+    }
     public void maintenance(){
         long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);
         for(Player p:Bukkit.getOnlinePlayers()){
