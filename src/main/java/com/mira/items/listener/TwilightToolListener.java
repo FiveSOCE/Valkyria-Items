@@ -150,7 +150,41 @@ public final class TwilightToolListener implements Listener {
             String name=material.name().replace("STRIPPED_","").replace("_LOG","").replace("_WOOD","").replace("_STEM","").replace("_HYPHAE","")+"_PLANKS";
             Material plank=Material.matchMaterial(name);if(plank!=null)extras.add(new ItemStack(plank,64));
         }
+        if(!placed(e.getBlock())&&(material==Material.STONE||material==Material.DEEPSLATE)&&roll(items.twilightLevel(held,"Geode"),1,2,3)){
+            var minerals=List.of(Material.DIAMOND,Material.EMERALD,Material.RAW_GOLD,Material.RAW_IRON,Material.LAPIS_LAZULI,Material.REDSTONE);
+            extras.add(new ItemStack(minerals.get(ThreadLocalRandom.current().nextInt(minerals.size()))));
+        }
+        if(!placed(e.getBlock())&&(material==Material.SAND||material==Material.RED_SAND)&&roll(items.twilightLevel(held,"Runed Sand"),5,10,15)){
+            ItemStack rune=unopenedRune();if(rune!=null)extras.add(rune);
+        }
         if(!extras.isEmpty()){var at=e.getBlock().getLocation().add(.5,.5,.5);Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled())for(var extra:extras)at.getWorld().dropItemNaturally(at,extra);});}
+    }
+    private ItemStack unopenedRune(){
+        try{
+            var provider=Bukkit.getPluginManager().getPlugin("ValkyriaEnchantments");
+            if(provider==null||!provider.isEnabled())return null;
+            double r=ThreadLocalRandom.current().nextDouble(100);
+            int level=r<60?1:r<90?2:3;
+            Object value=provider.getClass().getMethod("createUnopenedRune",int.class).invoke(provider,level);
+            return value instanceof ItemStack item?item:null;
+        }catch(ReflectiveOperationException|RuntimeException ex){return null;}
+    }
+    private final Map<Location,Long> treeRewarded=new HashMap<>();
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void satisfaction(BlockBreakEvent e){
+        Player p=e.getPlayer();var root=e.getBlock();
+        if(extraBreaking.contains(p.getUniqueId())||!e.isDropItems()||p.getGameMode()!=GameMode.SURVIVAL)return;
+        int level=items.twilightLevel(p.getInventory().getItemInMainHand(),"Satisfaction");
+        if(level==0||!naturalTree(root))return;
+        var at=root.getLocation();
+        // Conservative local lockout to avoid repeated rolls on adjacent logs of one tree.
+        long now=System.currentTimeMillis();
+        treeRewarded.values().removeIf(t->t<=now);
+        if(treeRewarded.keySet().stream().anyMatch(l->l.getWorld().equals(at.getWorld())&&l.distanceSquared(at)<=100))return;
+        treeRewarded.put(at,now+120000);
+        Material original=root.getType();
+        Material reward=roll(level,3,5,9)?Material.ENCHANTED_GOLDEN_APPLE:roll(level,10,20,30)?Material.GOLDEN_APPLE:null;
+        if(reward!=null)Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled()&&at.getBlock().getType()!=original)at.getWorld().dropItemNaturally(at.clone().add(.5,.5,.5),new ItemStack(reward));});
     }
     private final Set<UUID> extraBreaking=new HashSet<>();
     private boolean shovelBlock(Material m){return org.bukkit.Tag.MINEABLE_SHOVEL.isTagged(m)&&m.isBlock()&&!m.isAir();}
