@@ -129,7 +129,7 @@ public final class TwilightToolListener implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void bonusDrops(BlockDropItemEvent e){
-        Player p=e.getPlayer();if(p.getGameMode()!=GameMode.SURVIVAL)return;
+        Player p=e.getPlayer();if(p.getGameMode()!=GameMode.SURVIVAL||extraBreaking.contains(p.getUniqueId()))return;
         var held=p.getInventory().getItemInMainHand();
         if(items.twilightExpiry(held)<=System.currentTimeMillis())return;
         Material material=e.getBlockState().getType();
@@ -147,6 +147,33 @@ public final class TwilightToolListener implements Listener {
         }
         if((material==Material.SAND||material==Material.RED_SAND||material==Material.GRAVEL)&&roll(items.twilightLevel(held,"Pulverise"),10,20,30))extras.add(new ItemStack(material==Material.GRAVEL?Material.FLINT:Material.GLASS));
         if(!extras.isEmpty()){var at=e.getBlock().getLocation().add(.5,.5,.5);Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled())for(var extra:extras)at.getWorld().dropItemNaturally(at,extra);});}
+    }
+    private final Set<UUID> extraBreaking=new HashSet<>();
+    private boolean shovelBlock(Material m){return org.bukkit.Tag.MINEABLE_SHOVEL.isTagged(m)&&m.isBlock()&&!m.isAir();}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void devastation(BlockBreakEvent e){
+        Player p=e.getPlayer();
+        if(extraBreaking.contains(p.getUniqueId())||!e.isDropItems()||p.getGameMode()!=GameMode.SURVIVAL||!shovelBlock(e.getBlock().getType()))return;
+        ItemStack held=p.getInventory().getItemInMainHand();
+        if(!roll(items.twilightLevel(held,"Devastation"),50,75,100))return;
+        UUID issue=items.issueIdNonMutating(held).orElse(null);if(issue==null)return;
+        var center=e.getBlock().getLocation();
+        var direction=p.getEyeLocation().getDirection();
+        int axis=Math.abs(direction.getY())>=Math.max(Math.abs(direction.getX()),Math.abs(direction.getZ()))?1:Math.abs(direction.getX())>=Math.abs(direction.getZ())?0:2;
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||p.getGameMode()!=GameMode.SURVIVAL||!p.getWorld().equals(center.getWorld())||p.getLocation().distanceSquared(center)>64)return;
+            if(!items.issueIdNonMutating(p.getInventory().getItemInMainHand()).filter(issue::equals).isPresent()||items.twilightExpiry(p.getInventory().getItemInMainHand())<=System.currentTimeMillis())return;
+            extraBreaking.add(p.getUniqueId());
+            try{
+                for(int u=-2;u<=2;u++)for(int v=-2;v<=2;v++){
+                    if(u==0&&v==0)continue;
+                    var loc=center.clone().add(axis==0?0:u,axis==1?0:axis==0?u:v,axis==2?0:v);
+                    if(loc.getBlockY()<loc.getWorld().getMinHeight()||loc.getBlockY()>=loc.getWorld().getMaxHeight()||!loc.getWorld().isChunkLoaded(loc.getBlockX()>>4,loc.getBlockZ()>>4))continue;
+                    var block=loc.getBlock();if(!shovelBlock(block.getType())||block.getState() instanceof org.bukkit.block.TileState||!canBuild(p,loc))continue;
+                    p.breakBlock(block);
+                }
+            }finally{extraBreaking.remove(p.getUniqueId());}
+        });
     }
     public void maintenance(){
         long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);
