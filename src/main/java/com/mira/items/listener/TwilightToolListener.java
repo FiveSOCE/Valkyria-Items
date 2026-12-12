@@ -103,15 +103,106 @@ public final class TwilightToolListener implements Listener {
     @EventHandler public void swap(PlayerSwapHandItemsEvent e){Bukkit.getScheduler().runTask(plugin,()->reach(e.getPlayer()));}
     @EventHandler public void join(PlayerJoinEvent e){reach(e.getPlayer());}
     public void shutdown(){for(Player p:Bukkit.getOnlinePlayers()){var a=p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE);if(a!=null)for(var m:a.getModifiers())if(m.getKey().equals(reachKey))a.removeModifier(m);var speed=p.getAttribute(org.bukkit.attribute.Attribute.BLOCK_BREAK_SPEED);if(speed!=null)for(var m:speed.getModifiers())if(m.getKey().equals(momentumKey))speed.removeModifier(m);}}
+    private record Cast(UUID issue,EquipmentSlot hand){}
+    private final Map<UUID,Cast> casts=new HashMap<>();
+    private ItemStack castRod(Player p,org.bukkit.entity.FishHook hook){
+        Cast cast=casts.get(hook.getUniqueId());if(cast==null)return null;
+        ItemStack rod=p.getInventory().getItem(cast.hand());
+        return items.issueIdNonMutating(rod).filter(cast.issue()::equals).isPresent()&&items.twilightExpiry(rod)>System.currentTimeMillis()?rod:null;
+    }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void fishingRewards(PlayerFishEvent e){
-        if(e.getState()!=PlayerFishEvent.State.CAUGHT_FISH||!(e.getCaught() instanceof org.bukkit.entity.Item caught))return;
-        Player p=e.getPlayer();ItemStack rod=p.getInventory().getItemInMainHand();
-        if(rod.getType()!=Material.FISHING_ROD)rod=p.getInventory().getItemInOffHand();
-        if(roll(items.twilightLevel(rod,"Double Catch"),10,20,30)){
-            ItemStack extra=caught.getItemStack().clone();
-            p.getWorld().dropItem(caught.getLocation(),extra);
+        Player p=e.getPlayer();var hook=e.getHook();
+        if(e.getState()==PlayerFishEvent.State.FISHING){
+            EquipmentSlot hand=e.getHand();if(hand==null)hand=EquipmentSlot.HAND;
+            ItemStack rod=p.getInventory().getItem(hand);
+            if(rod.getType()!=Material.FISHING_ROD||items.twilightExpiry(rod)<=System.currentTimeMillis())return;
+            UUID issue=items.issueIdNonMutating(rod).orElse(null);
+            if(issue!=null)casts.put(hook.getUniqueId(),new Cast(issue,hand));
+            Bukkit.getScheduler().runTaskLater(plugin,()->casts.remove(hook.getUniqueId()),2400L);
+            return;
         }
+        ItemStack rod=castRod(p,hook);
+        if(rod==null||p.getGameMode()!=GameMode.SURVIVAL)return;
+        if(e.getState()==PlayerFishEvent.State.CAUGHT_ENTITY&&e.getCaught() instanceof Player target){
+            if(canPoison(p,target)&&proc(p,"venomous_hook",items.twilightLevel(rod,"Venomous Hook"),15,100))
+                target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.POISON,100,0));
+            casts.remove(hook.getUniqueId());return;
+        }
+        if(e.getState()==PlayerFishEvent.State.CAUGHT_FISH&&e.getCaught() instanceof org.bukkit.entity.Item caught){
+            ItemStack original=caught.getItemStack();
+            if(original.hasItemMeta()&&!Set.of(Material.BOW,Material.FISHING_ROD,Material.ENCHANTED_BOOK).contains(original.getType()))return;
+            var junk=Set.of(Material.BOWL,Material.LEATHER,Material.LEATHER_BOOTS,Material.ROTTEN_FLESH,Material.STICK,Material.STRING,Material.POTION,Material.BONE,Material.INK_SAC,Material.TRIPWIRE_HOOK);
+            // Deep Sea upgrades a portion of ordinary fish catches to treasure.
+            int deep=items.twilightLevel(rod,"Deep Sea");
+            if(Set.of(Material.COD,Material.SALMON,Material.TROPICAL_FISH,Material.PUFFERFISH).contains(original.getType())&&roll(deep,10,20,30)){
+                var treasure=List.of(Material.NAME_TAG,Material.SADDLE,Material.NAUTILUS_SHELL);
+                caught.setItemStack(new ItemStack(treasure.get(ThreadLocalRandom.current().nextInt(treasure.size()))));
+            }else if(junk.contains(original.getType())&&roll(items.twilightLevel(rod,"Salvager"),15,30,45)){
+                var useful=List.of(Material.IRON_INGOT,Material.GOLD_INGOT,Material.LAPIS_LAZULI,Material.EMERALD);
+                caught.setItemStack(new ItemStack(useful.get(ThreadLocalRandom.current().nextInt(useful.size())),2));
+            }
+            if(!original.hasItemMeta()&&roll(items.twilightLevel(rod,"Double Catch"),10,20,30))
+                p.getWorld().dropItem(caught.getLocation(),original.clone());
+            if(roll(items.twilightLevel(rod,"Lost Treasure"),1,2,3)){
+                ItemStack reward=customTreasure();if(reward!=null)p.getWorld().dropItem(caught.getLocation(),reward);
+            }
+            casts.remove(hook.getUniqueId());
+        }
+    }
+    private boolean canPoison(Player p,Player target){
+        if(p.equals(target)||!p.getWorld().equals(target.getWorld())||!p.getWorld().getPVP()||target.getGameMode()!=GameMode.SURVIVAL||target.isInvulnerable())return false;
+        var twilight=Bukkit.getPluginManager().getPlugin("ValkyriaTwilight");
+        if(twilight instanceof org.bukkit.plugin.java.JavaPlugin tz&&p.getWorld().getName().equals(tz.getConfig().getString("world")))return false;
+        try{
+            var factions=Bukkit.getPluginManager().getPlugin("ValkyriaFactions");if(factions==null||!factions.isEnabled())return false;
+            Class<?> type=Class.forName("com.mira.factions.api.MiraFactionsApi",true,factions.getClass().getClassLoader());
+            var service=plugin.core().services().get(type);if(service.isEmpty())return false;Object api=service.get();
+            if(Boolean.TRUE.equals(type.getMethod("isSafeZone",Location.class).invoke(api,p.getLocation()))||Boolean.TRUE.equals(type.getMethod("isSafeZone",Location.class).invoke(api,target.getLocation())))return false;
+            var first=(Optional<?>)type.getMethod("factionId",UUID.class).invoke(api,p.getUniqueId());
+            var second=(Optional<?>)type.getMethod("factionId",UUID.class).invoke(api,target.getUniqueId());
+            if(first.isPresent()&&first.equals(second))return false;
+            String relation=String.valueOf(type.getMethod("relation",UUID.class,UUID.class).invoke(api,p.getUniqueId(),target.getUniqueId()));
+            return relation.equals("NEUTRAL")||relation.equals("ENEMY");
+        }catch(ReflectiveOperationException|RuntimeException ex){return false;}
+    }
+    private ItemStack withdrawReward(boolean money){
+        try{
+            var provider=Bukkit.getPluginManager().getPlugin("ValkyriaWithdraw");
+            if(provider==null||!provider.isEnabled())return null;
+            Object value=money?provider.getClass().getMethod("createTwilightMoneyReward",double.class).invoke(provider,5000D):provider.getClass().getMethod("createTwilightXpReward",long.class).invoke(provider,5L);
+            return value instanceof ItemStack stack?stack:null;
+        }catch(ReflectiveOperationException|RuntimeException ex){return null;}
+    }
+    private ItemStack customTreasure(){
+        return switch(ThreadLocalRandom.current().nextInt(3)){
+            case 0 -> unopenedRune();
+            case 1 -> withdrawReward(true);
+            default -> withdrawReward(false);
+        };
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void excavation(BlockBreakEvent e){
+        Player p=e.getPlayer();var b=e.getBlock();
+        if(p.getGameMode()!=GameMode.SURVIVAL||extraBreaking.contains(p.getUniqueId())||!e.isDropItems()||!shovelBlock(b.getType())||placed(b))return;
+        int level=items.twilightLevel(p.getInventory().getItemInMainHand(),"Excavation");
+        if(!roll(level,1,2,3))return;
+        var at=b.getLocation();var original=b.getType();
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||!p.getWorld().equals(at.getWorld())||!at.getWorld().isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4)||!at.getBlock().getType().isAir()||!canBuild(p,at))return;
+            var block=at.getBlock();
+            // Avoid joining adjacent chests and exposing unrelated inventory.
+            for(var face:List.of(org.bukkit.block.BlockFace.NORTH,org.bukkit.block.BlockFace.SOUTH,org.bukkit.block.BlockFace.EAST,org.bukkit.block.BlockFace.WEST))if(block.getRelative(face).getType()==Material.CHEST||block.getRelative(face).getType()==Material.TRAPPED_CHEST)return;
+            var old=block.getState();block.setType(Material.CHEST,false);
+            var place=new BlockPlaceEvent(block,old,block.getRelative(org.bukkit.block.BlockFace.DOWN),new ItemStack(Material.CHEST),p,true,EquipmentSlot.HAND);
+            Bukkit.getPluginManager().callEvent(place);
+            if(place.isCancelled()||!place.canBuild()){old.update(true,false);return;}
+            if(!(block.getState() instanceof org.bukkit.block.Chest chest)){old.update(true,false);return;}
+            var inv=chest.getBlockInventory();
+            inv.addItem(new ItemStack(Material.DIAMOND,ThreadLocalRandom.current().nextInt(1,5)),new ItemStack(Material.EMERALD,ThreadLocalRandom.current().nextInt(1,9)));
+            ItemStack reward=customTreasure();if(reward!=null)inv.addItem(reward);
+            plugin.core().messages().send(p,"&5&lValkyria &8>> &dYou uncovered a treasure chest!");
+        });
     }
     private boolean ore(Material m){return m.name().endsWith("_ORE")||m==Material.ANCIENT_DEBRIS;}
     private boolean log(Material m){return org.bukkit.Tag.LOGS.isTagged(m);}
@@ -215,7 +306,7 @@ public final class TwilightToolListener implements Listener {
     }
     private final NamespacedKey placedKey=new NamespacedKey("miraitems","twilight_placed");
     private int blockIndex(org.bukkit.block.Block b){return ((b.getY()-b.getWorld().getMinHeight())<<8)|((b.getX()&15)<<4)|(b.getZ()&15);}
-    private boolean trackedMaterial(Material m){return log(m)||ore(m)||m==Material.SAND||m==Material.RED_SAND||m==Material.GRAVEL||m==Material.STONE||m==Material.DEEPSLATE;}
+    private boolean trackedMaterial(Material m){return shovelBlock(m)||log(m)||ore(m)||m==Material.SAND||m==Material.RED_SAND||m==Material.GRAVEL||m==Material.STONE||m==Material.DEEPSLATE;}
     private boolean placed(org.bukkit.block.Block b){
         int[] values=b.getChunk().getPersistentDataContainer().get(placedKey,PersistentDataType.INTEGER_ARRAY);
         return values!=null&&java.util.Arrays.binarySearch(values,blockIndex(b))>=0;
