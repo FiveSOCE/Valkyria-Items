@@ -35,7 +35,7 @@ public final class MiraItemsApiImpl implements MiraItemsApi {
     @Override public boolean validTwilightReward(String id){
         return MiraItemDefinitions.find(id).filter(d->registry.active(d.id())&&state.enabled(d.id())&&state.canIssue(d.id())
             && !d.abilityId().equalsIgnoreCase("VOUCHER")
-            && (d.material().name().matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS|SWORD|AXE|PICKAXE|SHOVEL|HOE)")||d.material().name().equals("BOW")||d.material().name().equals("CROSSBOW"))).isPresent();
+            && (d.material().name().matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS|SWORD|AXE|PICKAXE|SHOVEL|HOE)")||d.material().name().equals("BOW")||d.material().name().equals("CROSSBOW")||d.id().equals("twilight_fishing_rod"))).isPresent();
     }
     @Override public Optional<ItemStack> issueTwilightReward(Player player,String id){
         if(!org.bukkit.Bukkit.isPrimaryThread()||!validTwilightReward(id))return Optional.empty();
