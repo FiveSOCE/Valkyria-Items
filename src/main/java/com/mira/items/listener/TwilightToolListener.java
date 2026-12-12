@@ -102,7 +102,7 @@ public final class TwilightToolListener implements Listener {
     @EventHandler public void held(PlayerItemHeldEvent e){Bukkit.getScheduler().runTask(plugin,()->reach(e.getPlayer()));}
     @EventHandler public void swap(PlayerSwapHandItemsEvent e){Bukkit.getScheduler().runTask(plugin,()->reach(e.getPlayer()));}
     @EventHandler public void join(PlayerJoinEvent e){reach(e.getPlayer());}
-    public void shutdown(){for(Player p:Bukkit.getOnlinePlayers()){var a=p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE);if(a!=null)for(var m:a.getModifiers())if(m.getKey().equals(reachKey))a.removeModifier(m);}}
+    public void shutdown(){for(Player p:Bukkit.getOnlinePlayers()){var a=p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE);if(a!=null)for(var m:a.getModifiers())if(m.getKey().equals(reachKey))a.removeModifier(m);var speed=p.getAttribute(org.bukkit.attribute.Attribute.BLOCK_BREAK_SPEED);if(speed!=null)for(var m:speed.getModifiers())if(m.getKey().equals(momentumKey))speed.removeModifier(m);}}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void fishingRewards(PlayerFishEvent e){
         if(e.getState()!=PlayerFishEvent.State.CAUGHT_FISH||!(e.getCaught() instanceof org.bukkit.entity.Item caught))return;
@@ -278,10 +278,104 @@ public final class TwilightToolListener implements Listener {
             }finally{extraBreaking.remove(p.getUniqueId());}
         });
     }
+    private static final Map<Material,Material> COMPRESSIBLE=Map.ofEntries(
+        Map.entry(Material.DIAMOND,Material.DIAMOND_BLOCK),Map.entry(Material.EMERALD,Material.EMERALD_BLOCK),
+        Map.entry(Material.GOLD_INGOT,Material.GOLD_BLOCK),Map.entry(Material.IRON_INGOT,Material.IRON_BLOCK),
+        Map.entry(Material.RAW_GOLD,Material.RAW_GOLD_BLOCK),Map.entry(Material.RAW_IRON,Material.RAW_IRON_BLOCK),
+        Map.entry(Material.RAW_COPPER,Material.RAW_COPPER_BLOCK),Map.entry(Material.COPPER_INGOT,Material.COPPER_BLOCK),
+        Map.entry(Material.REDSTONE,Material.REDSTONE_BLOCK),Map.entry(Material.LAPIS_LAZULI,Material.LAPIS_BLOCK),Map.entry(Material.COAL,Material.COAL_BLOCK));
+    private final NamespacedKey momentumKey=new NamespacedKey("miraitems","twilight_momentum");
+    private record Momentum(UUID issue,int streak,long last){}
+    private final Map<UUID,Momentum> momentum=new HashMap<>();
+    private void miningSpeed(Player p){
+        var attribute=p.getAttribute(org.bukkit.attribute.Attribute.BLOCK_BREAK_SPEED);if(attribute==null)return;
+        var current=momentum.get(p.getUniqueId());var held=p.getInventory().getItemInMainHand();
+        int level=items.twilightLevel(held,"Momentum");
+        double bonus=current!=null&&level>0&&p.getGameMode()==GameMode.SURVIVAL&&System.currentTimeMillis()-current.last()<3000&&items.issueIdNonMutating(held).filter(current.issue()::equals).isPresent()?Math.min(current.streak(),10)*level*.05:0;
+        var existing=attribute.getModifiers().stream().filter(m->m.getKey().equals(momentumKey)).findFirst().orElse(null);
+        if(existing!=null&&existing.getAmount()==bonus&&bonus>0)return;
+        if(existing!=null)attribute.removeModifier(existing);
+        if(bonus>0)attribute.addModifier(new org.bukkit.attribute.AttributeModifier(momentumKey,bonus,org.bukkit.attribute.AttributeModifier.Operation.ADD_SCALAR));
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void momentumBreak(BlockBreakEvent e){
+        Player p=e.getPlayer();var held=p.getInventory().getItemInMainHand();
+        if(p.getGameMode()!=GameMode.SURVIVAL||extraBreaking.contains(p.getUniqueId())||!Tag.MINEABLE_PICKAXE.isTagged(e.getBlock().getType())||items.twilightLevel(held,"Momentum")==0)return;
+        UUID issue=items.issueIdNonMutating(held).orElse(null);if(issue==null)return;
+        long now=System.currentTimeMillis();var prior=momentum.get(p.getUniqueId());
+        int streak=prior!=null&&prior.issue().equals(issue)&&now-prior.last()<3000?Math.min(10,prior.streak()+1):1;
+        momentum.put(p.getUniqueId(),new Momentum(issue,streak,now));miningSpeed(p);
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void refinement(BlockDropItemEvent e){
+        Player p=e.getPlayer();var held=p.getInventory().getItemInMainHand();
+        if(p.getGameMode()!=GameMode.SURVIVAL||extraBreaking.contains(p.getUniqueId())||items.twilightLevel(held,"Refinement")==0)return;
+        var eligible=new HashSet<Material>();
+        for(var entity:e.getItems()){var stack=entity.getItemStack();if(!stack.hasItemMeta()&&COMPRESSIBLE.containsKey(stack.getType()))eligible.add(stack.getType());}
+        if(eligible.isEmpty())return;
+        Bukkit.getScheduler().runTaskLater(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||p.getGameMode()!=GameMode.SURVIVAL||items.twilightLevel(p.getInventory().getItemInMainHand(),"Refinement")==0)return;
+            for(Material material:eligible){
+                int count=0;var inv=p.getInventory();var contents=inv.getStorageContents();
+                for(var stack:contents)if(stack!=null&&stack.getType()==material&&!stack.hasItemMeta())count+=stack.getAmount();
+                int blocks=count/9;if(blocks==0)continue;
+                int remove=blocks*9;
+                for(int slot=0;slot<contents.length&&remove>0;slot++){var stack=contents[slot];if(stack==null||stack.getType()!=material||stack.hasItemMeta())continue;int take=Math.min(remove,stack.getAmount());remove-=take;if(take==stack.getAmount())contents[slot]=null;else stack.setAmount(stack.getAmount()-take);}
+                inv.setStorageContents(contents);
+                while(blocks>0){int n=Math.min(64,blocks);for(var overflow:inv.addItem(new ItemStack(COMPRESSIBLE.get(material),n)).values())p.getWorld().dropItemNaturally(p.getLocation(),overflow);blocks-=n;}
+            }
+        },20L);
+    }
+    private static final Map<Material,Material> SEEDS=Map.of(Material.WHEAT,Material.WHEAT_SEEDS,Material.BEETROOTS,Material.BEETROOT_SEEDS,Material.CARROTS,Material.CARROT,Material.POTATOES,Material.POTATO,Material.NETHER_WART,Material.NETHER_WART);
+    private boolean takeSeed(Player p,Material seed){
+        var inv=p.getInventory();var contents=inv.getStorageContents();
+        for(int i=0;i<contents.length;i++){var stack=contents[i];if(stack==null||stack.getType()!=seed||stack.hasItemMeta())continue;if(stack.getAmount()==1)inv.setItem(i,null);else{stack.setAmount(stack.getAmount()-1);inv.setItem(i,stack);}return true;}
+        return false;
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void cropRunes(BlockBreakEvent e){
+        Player p=e.getPlayer();var root=e.getBlock();var held=p.getInventory().getItemInMainHand();
+        if(p.getGameMode()!=GameMode.SURVIVAL||extraBreaking.contains(p.getUniqueId())||!e.isDropItems()||!mature(root))return;
+        Material crop=root.getType();var at=root.getLocation();boolean renewal=items.twilightLevel(held,"Renewal")>0;
+        boolean fertilise=roll(items.twilightLevel(held,"Fertilisation"),10,20,30);
+        if(!renewal&&!fertilise)return;
+        UUID issue=items.issueIdNonMutating(held).orElse(null);if(issue==null)return;
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||p.getGameMode()!=GameMode.SURVIVAL||!p.getWorld().equals(at.getWorld())||p.getLocation().distanceSquared(at)>64||items.twilightExpiry(p.getInventory().getItemInMainHand())<=System.currentTimeMillis()||!items.issueIdNonMutating(p.getInventory().getItemInMainHand()).filter(issue::equals).isPresent()||!at.getWorld().isChunkLoaded(at.getBlockX()>>4,at.getBlockZ()>>4))return;
+            var block=at.getBlock();
+            if(renewal&&block.getType().isAir()&&canBuild(p,at)&&block.getRelative(org.bukkit.block.BlockFace.DOWN).getType()==(crop==Material.NETHER_WART?Material.SOUL_SAND:Material.FARMLAND)&&takeSeed(p,SEEDS.get(crop)))block.setType(crop,false);
+            if(fertilise)for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){
+                if(x==0&&z==0)continue;var loc=at.clone().add(x,0,z);if(!loc.getWorld().isChunkLoaded(loc.getBlockX()>>4,loc.getBlockZ()>>4)||!canBuild(p,loc))continue;
+                var b=loc.getBlock();if(!SEEDS.containsKey(b.getType())||!(b.getBlockData() instanceof org.bukkit.block.data.Ageable age)||age.getAge()>=age.getMaximumAge())continue;
+                age.setAge(age.getAge()+1);var next=b.getState();next.setBlockData(age);var growth=new BlockGrowEvent(b,next);Bukkit.getPluginManager().callEvent(growth);if(!growth.isCancelled())growth.getNewState().update(true,false);
+            }
+        });
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void cultivate(PlayerInteractEvent e){
+        if(cultivating.contains(e.getPlayer().getUniqueId())||e.getHand()!=EquipmentSlot.HAND||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null||e.getBlockFace()!=org.bukkit.block.BlockFace.UP||e.useInteractedBlock()==Event.Result.DENY||e.useItemInHand()==Event.Result.DENY)return;
+        Player p=e.getPlayer();var held=p.getInventory().getItemInMainHand();int level=items.twilightLevel(held,"Cultivate");
+        if(level==0||p.getGameMode()!=GameMode.SURVIVAL)return;
+        var root=e.getClickedBlock();if(!Set.of(Material.DIRT,Material.GRASS_BLOCK,Material.DIRT_PATH).contains(root.getType()))return;
+        var at=root.getLocation();UUID issue=items.issueIdNonMutating(held).orElse(null);if(issue==null)return;
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(e.isCancelled()||!p.isOnline()||!p.getWorld().equals(at.getWorld())||p.getLocation().distanceSquared(at)>64||p.getGameMode()!=GameMode.SURVIVAL||items.twilightExpiry(p.getInventory().getItemInMainHand())<=System.currentTimeMillis()||!items.issueIdNonMutating(p.getInventory().getItemInMainHand()).filter(issue::equals).isPresent()||at.getBlock().getType()!=Material.FARMLAND)return;
+            for(int x=-level;x<=level;x++)for(int z=-level;z<=level;z++){
+                if(x==0&&z==0)continue;var loc=at.clone().add(x,0,z);if(!loc.getWorld().isChunkLoaded(loc.getBlockX()>>4,loc.getBlockZ()>>4)||!canBuild(p,loc))continue;
+                var b=loc.getBlock();if(!Set.of(Material.DIRT,Material.GRASS_BLOCK,Material.DIRT_PATH).contains(b.getType())||!b.getRelative(org.bukkit.block.BlockFace.UP).getType().isAir())continue;
+                var check=new PlayerInteractEvent(p,Action.RIGHT_CLICK_BLOCK,p.getInventory().getItemInMainHand(),b,org.bukkit.block.BlockFace.UP,EquipmentSlot.HAND);
+                // Check protection listeners, without recursively scheduling this rune.
+                cultivating.add(p.getUniqueId());try{Bukkit.getPluginManager().callEvent(check);}finally{cultivating.remove(p.getUniqueId());}
+                if(!check.isCancelled()&&check.useInteractedBlock()!=Event.Result.DENY&&check.useItemInHand()!=Event.Result.DENY)b.setType(Material.FARMLAND,false);
+            }
+        });
+    }
+    private final Set<UUID> cultivating=new HashSet<>();
     public void maintenance(){
-        long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);
+        long now=System.currentTimeMillis();stunnedUntil.values().removeIf(t->t<=now);barbarianUntil.values().removeIf(t->t<=now);momentum.values().removeIf(m->now-m.last()>=3000);
         for(Player p:Bukkit.getOnlinePlayers()){
             reach(p);
+            miningSpeed(p);
             ItemStack held=p.getInventory().getItemInMainHand();
             if(!marked(held))continue;
             long end=items.twilightExpiry(held),seconds=Math.max(0,(end-System.currentTimeMillis())/1000);
