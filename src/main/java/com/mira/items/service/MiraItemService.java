@@ -131,6 +131,58 @@ public final class MiraItemService {
         overrides.putAll(next);
     }
 
+    private static final NamespacedKey TWILIGHT_ROLL=new NamespacedKey("miraitems","twilight_roll");
+    private static final NamespacedKey TWILIGHT_EXPIRY=new NamespacedKey("miraitems","twilight_expiry");
+    private static final NamespacedKey TWILIGHT_SIGNATURE=new NamespacedKey("miraitems","twilight_signature");
+    public static boolean twilight(MiraItemDefinition d){return d!=null&&d.abilityId().equals("TWILIGHT_TOOL");}
+    private static final java.util.Map<String,List<String>> POOLS=java.util.Map.of(
+        "twilight_pickaxe",List.of("Prospector","Refinement","Momentum","Geode","Grave Robber"),
+        "twilight_axe",List.of("Timber Fortune","Deforestation","Satisfaction","Industrialisation","Barbarian"),
+        "twilight_shovel",List.of("Excavation","Devastation","Runed Sand","Pulverise","Spartan's Spear"),
+        "twilight_hoe",List.of("Bountiful Harvest","Renewal","Cultivate","Fertilisation","Reaper's Throw"),
+        "twilight_fishing_rod",List.of("Deep Sea","Double Catch","Salvager","Lost Treasure","Venomous Hook"));
+    private String twilightSignature(String id,String issue,String roll,long expiry){
+        try{
+            var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal((id+"|"+issue+"|"+roll+"|"+expiry).getBytes(StandardCharsets.UTF_8)));
+        }catch(java.security.GeneralSecurityException ex){throw new IllegalStateException(ex);}
+    }
+    private void rollTwilight(ItemMeta meta,MiraItemDefinition d,UUID issue){
+        var random=java.util.concurrent.ThreadLocalRandom.current();
+        var pool=new ArrayList<>(POOLS.get(d.id()));java.util.Collections.shuffle(pool,random);
+        int count=1;int[] defaults={45,30,18,6};
+        for(int i=0;i<4;i++)if(random.nextDouble(100)<Math.max(0,Math.min(100,plugin.getConfig().getDouble("twilight-tools.additional-rune-chances."+(i+2),defaults[i]))))count++;
+        var selected=new ArrayList<String>();
+        for(int i=0;i<count;i++){String rune=pool.get(i);double r=random.nextDouble(100);int level=java.util.Set.of("Refinement","Renewal","Venomous Hook").contains(rune)?1:r<60?1:r<90?2:3;selected.add(rune+":"+level);}
+        String roll=String.join(";",selected);long expiry=System.currentTimeMillis()+172800000L;
+        var p=meta.getPersistentDataContainer();p.set(TWILIGHT_ROLL,PersistentDataType.STRING,roll);p.set(TWILIGHT_EXPIRY,PersistentDataType.LONG,expiry);p.set(TWILIGHT_SIGNATURE,PersistentDataType.STRING,twilightSignature(d.id(),issue.toString(),roll,expiry));
+        meta.setUnbreakable(true);meta.setMaxStackSize(1);
+        String model=plugin.getConfig().getString("twilight-tools.models."+d.id(),"");
+        if(!model.isBlank()){var key=NamespacedKey.fromString(model);if(key==null)throw new IllegalArgumentException("Invalid Twilight item model "+model);meta.setItemModel(key);}
+        meta.lore(twilightLore(roll,expiry));
+    }
+    private List<Component> twilightLore(String roll,long expiry){
+        var lore=new ArrayList<Component>();lore.add(Text.component("&5&l✦ TWILIGHT COLLECTION"));lore.add(Component.empty());
+        for(String entry:roll.split(";")){String[] parts=entry.split(":");lore.add(Text.component("&d"+parts[0]+" "+List.of("","I","II","III").get(Integer.parseInt(parts[1]))));}
+        lore.add(Component.empty());lore.add(Text.component("&7Runes: &f"+roll.split(";").length+"/5"));
+        lore.add(Text.component("&7Expires: &f"+java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm 'UTC'").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.ofEpochMilli(expiry))));
+        return List.copyOf(lore);
+    }
+    private boolean validTwilight(ItemMeta meta,String id,String issue){
+        var p=meta.getPersistentDataContainer();String roll=p.get(TWILIGHT_ROLL,PersistentDataType.STRING),sig=p.get(TWILIGHT_SIGNATURE,PersistentDataType.STRING);Long expiry=p.get(TWILIGHT_EXPIRY,PersistentDataType.LONG);
+        if(roll==null||sig==null||expiry==null||!sig.equals(twilightSignature(id,issue,roll,expiry)))return false;
+        return meta.isUnbreakable()&&meta.lore()!=null&&meta.lore().equals(twilightLore(roll,expiry));
+    }
+    public long twilightExpiry(ItemStack item){
+        if(!twilight(identify(item,false).orElse(null)))return 0;
+        return item.getItemMeta().getPersistentDataContainer().getOrDefault(TWILIGHT_EXPIRY,PersistentDataType.LONG,0L);
+    }
+    public int twilightLevel(ItemStack item,String rune){
+        if(twilightExpiry(item)<=System.currentTimeMillis())return 0;
+        String roll=item.getItemMeta().getPersistentDataContainer().get(TWILIGHT_ROLL,PersistentDataType.STRING);
+        for(String entry:roll.split(";")){String[] parts=entry.split(":");if(parts[0].equals(rune))return Integer.parseInt(parts[1]);}return 0;
+    }
     public Optional<ItemStack> issue(Player owner, MiraItemDefinition definition) {
         ItemStack template=overrides.get(definition.id());
         if(template!=null&&(!supportsOverride(definition)||template.getType()!=definition.material()||!validTemplate(template)))return Optional.empty();
@@ -165,6 +217,7 @@ public final class MiraItemService {
             pdc.set(ownerNameKey, PersistentDataType.STRING, record.ownerName());
             pdc.set(issuedDateKey, PersistentDataType.STRING, record.date());
             pdc.set(signatureKey, PersistentDataType.STRING, signature(definition.id(), record.issueId(), record.ownerId(), record.ownerName(), record.date()));
+            if(twilight(definition))rollTwilight(meta,definition,record.issueId());
             item.setItemMeta(meta);
             if (template != null && identify(item,false).isEmpty()) {
                 state.removeIssue(definition.id(), record.issueId());
@@ -302,7 +355,7 @@ public final class MiraItemService {
                 expectedName = Text.component(resolve(definition.displayName(), definition, ownerName, date));
             }
             valid = valid && meta.displayName() != null && meta.displayName().equals(expectedName)
-                    && meta.lore() != null && meta.lore().equals(expectedLore(definition, ownerName, date));
+                    && (twilight(definition)?validTwilight(meta,itemId,issueText):meta.lore() != null && meta.lore().equals(expectedLore(definition, ownerName, date)));
         }
         if (valid && !overlay && definition.ability(MiraAbility.EMPOWER)) {
             valid = meta instanceof MusicInstrumentMeta instrumentMeta
@@ -370,7 +423,7 @@ public final class MiraItemService {
     public boolean migrateCanonical(ItemStack item) {
         if (isEffectOverlay(item)) return false;
         MiraItemDefinition definition = identify(item, false).orElse(null);
-        if (definition == null) return false;
+        if (definition == null || twilight(definition)) return false;
         UUID issueId = issueIdNonMutating(item).orElse(null);
         if (issueId == null) return false;
         ItemStateStore.IssuedRecord record = state.record(definition.id(), issueId).orElse(null);
@@ -413,7 +466,7 @@ public final class MiraItemService {
         if (claimed(item)) {
             MiraItemDefinition definition = identify(item, false).orElse(null);
             UUID issueId = issueIdNonMutating(item).orElse(null);
-            if (definition == null || issueId == null) return false;
+            if (definition == null || twilight(definition) || issueId == null) return false;
             ItemStateStore.IssuedRecord record = state.record(definition.id(), issueId).orElse(null);
             if (record == null) return false;
 
